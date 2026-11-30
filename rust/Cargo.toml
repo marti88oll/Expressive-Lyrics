@@ -1,0 +1,29 @@
+[package]
+name = "rust_lib_lyrics_editor"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+default = ["playback"]
+playback = ["dep:cpal"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+cpal = { version = "0.15", optional = true }
+thiserror = "2.0.21"
+walkdir = "2.5.1"
+lofty = "0.25.5"
+symphonia = { version = "0.5", features = ["mp3", "flac", "isomp4", "aac", "ogg", "vorbis", "wav", "pcm", "alac"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

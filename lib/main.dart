@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+
+import 'src/rust/frb_generated.dart';
+import 'state/app_state.dart';
+import 'theme/expressive.dart';
+import 'ui/home_shell.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await RustLib.init();
+  final app = AppState();
+  await app.loadSettings();
+  runApp(LyricsEditorApp(app: app));
+}
+
+class LyricsEditorApp extends StatelessWidget {
+  const LyricsEditorApp({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) => MaterialApp(
+          title: 'Lyrics Editor',
+          debugShowCheckedModeBanner: false,
+          theme: Ex.theme(Brightness.light),
+          darkTheme: Ex.theme(Brightness.dark),
+          themeMode: app.themeMode,
+          home: HomeShell(app: app),
+        ),
+      );
+}

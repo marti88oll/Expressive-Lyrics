@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../src/rust/api/lyrics.dart';
+
+import '../src/rust/model.dart';
+import '../src/rust/tags.dart';
+import '../state/app_state.dart';
+import '../theme/expressive.dart';
+import 'settings_dialog.dart';
+
+Future<String?> promptText(BuildContext context, String title, String initial) {
+  final c = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(width: 420, child: TextField(controller: c, autofocus: true, onSubmitted: (v) => Navigator.pop(ctx, v))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('OK')),
+      ],
+    ),
+  );
+}
+
+Future<void> showImportTextDialog(BuildContext context, AppState app) async {
+  final c = TextEditingController();
+  final text = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Import plain text lyrics'),
+      content: SizedBox(width: 520, child: TextField(controller: c, maxLines: 14, autofocus: true, decoration: const InputDecoration(hintText: 'One lyric line per row'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Import')),
+      ],
+    ),
+  );
+  if (text != null && text.trim().isNotEmpty) await app.importPlainText(text);
+}
+
+/// Metadata editor (title / artist / album / album artist).
+Future<void> showMetadataDialog(BuildContext context, AppState app) async {
+  final t = app.tags;
+  final title = TextEditingController(text: t.title ?? '');
+  final artist = TextEditingController(text: t.artist ?? '');
+  final album = TextEditingController(text: t.album ?? '');
+  final albumArtist = TextEditingController(text: t.albumArtist ?? '');
+  Widget f(String label, TextEditingController c) => Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller: c, onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(), decoration: InputDecoration(labelText: label)));
+  final save = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Track metadata'),
+      content: SizedBox(
+        width: 460,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          f('Title', title),
+          f('Artist', artist),
+          f('Album', album),
+          f('Album artist', albumArtist),
+          if (app.current != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: 8, children: [
+                Chip(label: Text(fmtTs(app.current!.durationMs))),
+                Chip(label: Text(app.current!.embeddedLyrics != null ? 'Has embedded lyrics' : 'No embedded lyrics')),
+                Chip(label: Text(app.current!.hasLrcSidecar ? 'Has .lrc file' : 'No .lrc file')),
+              ]),
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save to file')),
+      ],
+    ),
+  );
+  if (save == true) {
+    app.updateTags(EditableTags(title: title.text, artist: artist.text, album: album.text, albumArtist: albumArtist.text));
+    await app.saveMetadata();
+  }
+}
+
+/// Export targets and formats.
+Future<void> showExportDialog(BuildContext context, AppState app) {
+  Widget formats(LrcFormat v, ValueChanged<LrcFormat> on) => ExButtonGroup<LrcFormat>(
+        items: const [(LrcFormat.enhanced, 'Word-level'), (LrcFormat.lines, 'Line-level'), (LrcFormat.plain, 'Plain text')],
+        value: v,
+        onChanged: on,
+      );
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => ListenableBuilder(
+      listenable: app,
+      builder: (ctx, _) => AlertDialog(
+        title: const Text('Export settings'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Embed lyrics in the audio file'), subtitle: const Text('MP3 USLT · FLAC/OGG/Opus LYRICS · M4A ©lyr'), value: app.embed, onChanged: (v) => app.setExport(embed: v)),
+              if (app.embed) Padding(padding: const EdgeInsets.only(bottom: 8), child: formats(app.embedFormat, (f) => app.setExport(embedFormat: f))),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Save a separate .lrc file'), value: app.sidecar, onChanged: (v) => app.setExport(sidecar: v)),
+              if (app.sidecar) ...[
+                formats(app.sidecarFormat, (f) => app.setExport(sidecarFormat: f)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Text(app.sidecarDir ?? 'Next to the audio file', maxLines: 2, overflow: TextOverflow.ellipsis)),
+                  TextButton(onPressed: app.pickSidecarDir, child: const Text('Choose folder')),
+                  if (app.sidecarDir != null) IconButton(onPressed: app.clearSidecarDir, icon: const Icon(Icons.close)),
+                ]),
+              ],
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Also write edited metadata'), value: app.writeMetadata, onChanged: (v) => app.setExport(writeMetadata: v)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              showSettingsDialog(context, app, tab: 1);
+            },
+            child: const Text('Formatting options…'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          FilledButton.icon(
+            icon: const Icon(Icons.save_alt),
+            label: const Text('Export now'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              app.export();
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Live text view of the lyrics with the same formatting options as Settings > Formatting.
+Future<void> showLyricsTextDialog(BuildContext context, AppState app) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 920, maxHeight: 760), child: _LyricsTextView(app: app)),
+    ),
+  );
+}
+
+class _LyricsTextView extends StatefulWidget {
+  const _LyricsTextView({required this.app});
+  final AppState app;
+  @override
+  State<_LyricsTextView> createState() => _LyricsTextViewState();
+}
+
+class _LyricsTextViewState extends State<_LyricsTextView> {
+  LrcFormat _fmt = LrcFormat.enhanced;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final cs = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        final text = exportLrcText(lyrics: app.toLyrics(), format: _fmt, style: app.style).trimRight();
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text('Lyrics as text', style: Theme.of(context).textTheme.headlineMedium),
+              const Spacer(),
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            ]),
+            const SizedBox(height: 8),
+            ExButtonGroup<LrcFormat>(items: const [(LrcFormat.enhanced, 'Word-level'), (LrcFormat.lines, 'Line-level'), (LrcFormat.plain, 'Plain text')], value: _fmt, onChanged: (v) => setState(() => _fmt = v), compact: false),
+            const SizedBox(height: 12),
+            Flexible(flex: 0, child: SingleChildScrollView(child: StyleControls(app: app, format: _fmt))),
+            const Divider(height: 20),
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(16)),
+                child: SingleChildScrollView(
+                  child: SelectableText(text.isEmpty ? '(no lyrics yet)' : text, style: const TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['monospace'], fontSize: 13, height: 1.5)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Text('${text.isEmpty ? 0 : text.split('\n').length} lines', style: Theme.of(context).textTheme.bodySmall),
+              const Spacer(),
+              FilledButton.icon(
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied to the clipboard'), duration: Duration(seconds: 2)));
+                },
+              ),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
+}

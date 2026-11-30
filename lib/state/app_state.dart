@@ -1,0 +1,1407 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
+import 'package:path_provider/path_provider.dart';
+
+import '../src/rust/api/library.dart';
+import '../src/rust/api/lyrics.dart';
+import '../src/rust/api/player.dart';
+import '../src/rust/api/waveform.dart';
+import '../src/rust/model.dart';
+import '../src/rust/peaks.dart';
+import '../src/rust/tags.dart';
+
+class EditLine {
+  EditLine(this.id, this.line);
+  final int id;
+  LyricLine line;
+}
+
+const Object _keep = Object();
+
+/// Copy of a line with some fields replaced (pass `start: null` / `voice: null` to clear them).
+LyricLine cl(LyricLine l, {Object? start = _keep, String? text, List<LyricWord>? words, Object? voice = _keep, bool? isBg}) => LyricLine(
+      startMs: identical(start, _keep) ? l.startMs : start as int?,
+      text: text ?? l.text,
+      words: words ?? l.words,
+      voice: identical(voice, _keep) ? l.voice : voice as String?,
+      isBg: isBg ?? l.isBg,
+    );
+
+/// Copy of a word (pass `end: null` to clear the end).
+LyricWord cw(LyricWord w, {int? start, Object? end = _keep, String? text}) => LyricWord(
+      startMs: start ?? w.startMs,
+      endMs: identical(end, _keep) ? w.endMs : end as int?,
+      text: text ?? w.text,
+    );
+
+typedef Snapshot = List<(int, LyricLine)>;
+
+String fmtTs(int ms) {
+  final cs = (ms + 5) ~/ 10;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(cs ~/ 6000)}:${two((cs ~/ 100) % 60)}.${two(cs % 100)}';
+}
+
+/// Parses `mm:ss`, `mm:ss.x`, `mm:ss.xx`, `mm:ss.xxx`; null if invalid.
+int? parseTs(String s) {
+  final m = RegExp(r'^\s*(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\s*$').firstMatch(s);
+  if (m == null) return null;
+  final frac = m[3] == null ? 0 : int.parse(m[3]!.padRight(3, '0'));
+  return (int.parse(m[1]!) * 60 + int.parse(m[2]!)) * 1000 + frac;
+}
+
+/// First timed line start strictly after `s`, or null.
+int? nextStartAfter(List<LyricLine> lines, int s) {
+  int? best;
+  for (final l in lines) {
+    final v = l.startMs;
+    if (l.isBg) continue;
+    if (v != null && v > s && (best == null || v < best)) best = v;
+  }
+  return best;
+}
+
+class AppState extends ChangeNotifier {
+  // ---- navigation / library ----
+  int tab = 0; // 0 = library, 1 = editor
+  List<String> roots = [];
+  List<TrackInfo> tracks = [];
+  List<String> scanErrors = [];
+  bool scanning = false;
+  String query = '';
+  String? message;
+
+  // ---- editor ----
+  TrackInfo? current;
+  List<EditLine> lines = [];
+  List<LyricsMetaEntry> meta = [];
+  int _nextId = 1;
+  Waveform? waveform;
+  int durationMs = 0;
+  final ValueNotifier<int> pos = ValueNotifier(0);
+  bool playing = false;
+  double speed = 1.0;
+  int? loopA, loopB;
+  bool loopOn = false;
+  // selection: primary (selLine/selWord) + a set of (line id, word) for multi-select
+  int _selLine = -1, _selWord = -1;
+  Set<(int, int)> _sel = {};
+  (int, int)? _anchor;
+  int get selLine => _selLine;
+  int get selWord => _selWord;
+  set selLine(int v) {
+    _selLine = v;
+    _rebuildSel();
+  }
+
+  set selWord(int v) {
+    _selWord = v;
+    _rebuildSel();
+  }
+
+  void _rebuildSel() {
+    if (_selLine >= 0 && _selLine < lines.length) {
+      _sel = {(lines[_selLine].id, _selWord)};
+      _anchor = (_selLine, _selWord);
+    } else {
+      _sel = {};
+      _anchor = null;
+    }
+  }
+
+  // snapping + BPM grid (grid is per song)
+  bool snapToPlayhead = true;
+  bool snapToGrid = true;
+  bool snapToTransient = false;
+  double? bpm;
+  double gridOffsetMs = 0;
+  int beatsPerBar = 4;
+  List<int> transients = [];
+  double viewPps = 120; // set by the waveform so snapping tolerance follows the zoom
+  bool autoSort = false;
+  Map<String, dynamic> _songGrid = {};
+  bool loading = false;
+
+  // ---- history ----
+  final List<Snapshot> _undo = [];
+  final List<Snapshot> _redo = [];
+  bool _batch = false;
+  int _textKey = -1;
+  DateTime _textAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
+
+  Snapshot _snap() => [for (final e in lines) (e.id, e.line)];
+
+  void _record() {
+    _undo.add(_snap());
+    if (_undo.length > 300) _undo.removeAt(0);
+    _redo.clear();
+    dirty = true;
+  }
+
+  void _push() {
+    if (_batch) return;
+    _textKey = -1;
+    _record();
+  }
+
+  /// Call once when a drag actually starts so the whole drag is one undo step.
+  void beginEdit() {
+    if (_batch) return;
+    _record();
+    _batch = true;
+  }
+
+  void endEdit() {
+    _batch = false;
+    _autoSortIfNeeded();
+  }
+
+  void _restore(Snapshot s) {
+    lines = [for (final (id, l) in s) EditLine(id, l)];
+    selLine = selLine.clamp(-1, lines.length - 1).toInt();
+    selWord = -1;
+    _textKey = -1;
+    dirty = true;
+    notifyListeners();
+  }
+
+  void undo() {
+    if (_undo.isEmpty) return;
+    _redo.add(_snap());
+    _restore(_undo.removeLast());
+  }
+
+  void redo() {
+    if (_redo.isEmpty) return;
+    _undo.add(_snap());
+    _restore(_redo.removeLast());
+  }
+
+  // ---- settings ----
+  ThemeMode themeMode = ThemeMode.dark;
+  int seekStepSec = 5;
+  bool showWordEnds = false;
+  bool dirty = false;
+  LrcStyle style = LrcStyle(wordTags: WordTagStyle.startEndPaired, includeVoice: true, bgStyle: BgStyle.bracket, precision: TimePrecision.milliseconds);
+
+  // ---- export options ----
+  EditableTags tags = EditableTags();
+  bool writeMetadata = false;
+  bool embed = true;
+  bool sidecar = true;
+  LrcFormat embedFormat = LrcFormat.enhanced;
+  LrcFormat sidecarFormat = LrcFormat.enhanced;
+  String? sidecarDir;
+
+  Timer? _ticker;
+
+  // ===================== navigation =====================
+  void setTab(int t) {
+    tab = t;
+    notifyListeners();
+  }
+
+  void setQuery(String q) {
+    query = q;
+    notifyListeners();
+  }
+
+  List<TrackInfo> get filtered {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return tracks;
+    return tracks.where((t) => '${t.title ?? ''} ${t.artist ?? ''} ${t.album ?? ''} ${t.fileName}'.toLowerCase().contains(q)).toList();
+  }
+
+  // ===================== library =====================
+  Future<void> addFolder() async {
+    final dir = await FilePicker.platform.getDirectoryPath();
+    if (dir == null) return;
+    await importPaths([dir]);
+  }
+
+  Future<void> addFiles() async {
+    final res = await FilePicker.platform.pickFiles(allowMultiple: true, type: FileType.custom, allowedExtensions: ['mp3', 'flac', 'm4a', 'aac', 'ogg', 'opus', 'wav']);
+    if (res == null) return;
+    await importPaths(res.paths.whereType<String>().toList());
+  }
+
+  static String _norm(String p) => p.replaceAll('\\', '/').toLowerCase();
+
+  /// Adds files/folders to the library (also used by drag & drop). A single dropped file opens in the editor.
+  Future<void> importPaths(List<String> paths) async {
+    if (paths.isEmpty) return;
+    roots = {...roots, ...paths}.toList();
+    await rescan();
+    if (paths.length == 1) {
+      final i = tracks.indexWhere((t) => _norm(t.path) == _norm(paths.first));
+      if (i >= 0) await openTrack(tracks[i]);
+    }
+  }
+
+  Future<void> rescan() async {
+    scanning = true;
+    notifyListeners();
+    final r = await scanLibrary(paths: roots);
+    tracks = r.tracks;
+    scanErrors = r.errors;
+    scanning = false;
+    notifyListeners();
+  }
+
+  void removeFromLibrary(TrackInfo t) {
+    tracks = tracks.where((x) => x.path != t.path).toList();
+    notifyListeners();
+  }
+
+  // ===================== open track =====================
+  Future<void> openTrack(TrackInfo t) async {
+    loading = true;
+    tab = 1;
+    _stopTicker();
+    current = t;
+    lines = [];
+    waveform = null;
+    playing = false;
+    selLine = selWord = -1;
+    loopA = loopB = null;
+    loopOn = false;
+    _undo.clear();
+    _redo.clear();
+    _batch = false;
+    transients = [];
+    _loadGridFor(t.path);
+    tags = EditableTags(title: t.title, artist: t.artist, album: t.album, albumArtist: t.albumArtist);
+    writeMetadata = false;
+    dirty = false;
+    notifyListeners();
+    try {
+      final cache = '${(await getApplicationSupportDirectory()).path}/peaks';
+      final results = await Future.wait<Object>([
+        playerLoad(path: t.path),
+        getWaveform(path: t.path, cacheDir: cache),
+        loadLyrics(path: t.path),
+      ]);
+      durationMs = results[0] as int;
+      waveform = results[1] as Waveform;
+      transients = detectTransients(waveform!);
+      final loaded = results[2] as LoadedLyrics;
+      meta = [for (final m in loaded.lyrics.meta) LyricsMetaEntry(m.key, m.value)];
+      lines = [for (final l in loaded.lyrics.lines) EditLine(_nextId++, l)];
+      playerSetSpeed(speed: speed);
+      pos.value = 0;
+      _startTicker();
+    } catch (e) {
+      message = 'Could not open ${t.fileName}: $e';
+      current = null;
+      tab = 0;
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      final p = playerPositionMs();
+      if (p != pos.value) pos.value = p;
+      final pl = playerIsPlaying();
+      if (pl != playing) {
+        playing = pl;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _stopTicker() => _ticker?.cancel();
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  // ===================== transport =====================
+  void togglePlay() {
+    if (current == null) return;
+    if (playing) {
+      playerPause();
+    } else {
+      playerPlay();
+    }
+    playing = !playing;
+    notifyListeners();
+  }
+
+  void seek(int ms) {
+    final v = ms.clamp(0, durationMs).toInt();
+    playerSeekMs(ms: v);
+    pos.value = v;
+  }
+
+  void playFrom(int ms) {
+    seek(ms);
+    if (!playing) {
+      playerPlay();
+      playing = true;
+      notifyListeners();
+    }
+  }
+
+  void setSpeed(double s) {
+    speed = (s.clamp(0.25, 1.5) * 100).round() / 100;
+    playerSetSpeed(speed: speed);
+    notifyListeners();
+  }
+
+  void stepSpeed(double d) => setSpeed(speed + d);
+
+  void setLoop(int? a, int? b) {
+    loopA = a;
+    loopB = b;
+    if (a != null && b != null && b > a) loopOn = true;
+    _applyLoop();
+  }
+
+  void toggleLoop() {
+    loopOn = !loopOn;
+    if (loopOn && (loopA == null || loopB == null || loopB! <= loopA!)) {
+      loopA = math.max(0, pos.value - 2000);
+      loopB = pos.value + 2000;
+    }
+    _applyLoop();
+  }
+
+  void clearLoop() {
+    loopA = loopB = null;
+    loopOn = false;
+    _applyLoop();
+  }
+
+  void loopLine(int i) {
+    final s = lines[i].line.startMs;
+    if (s == null) return;
+    loopA = s;
+    loopB = nextStartAfter([for (final e in lines) e.line], s) ?? math.min(durationMs, s + 4000);
+    loopOn = true;
+    _applyLoop();
+    seek(s);
+  }
+
+  void _applyLoop() {
+    if (loopOn && loopA != null && loopB != null && loopB! > loopA!) {
+      playerSetLoop(startMs: loopA!, endMs: loopB!);
+    } else {
+      playerClearLoop();
+    }
+    notifyListeners();
+  }
+
+  // ===================== snapping =====================
+  void setSnapToPlayhead(bool v) {
+    snapToPlayhead = v;
+    _save();
+    notifyListeners();
+  }
+
+
+  void clearMessage() => message = null;
+
+  /// Snaps a time: playhead / transient when within ~14 px, otherwise the BPM grid (when on).
+  int snap(int ms) {
+    final v = ms.clamp(0, durationMs).toInt();
+    final tol = (14 / viewPps * 1000).clamp(4, 250).toDouble();
+    int? best;
+    double bestD = double.infinity;
+    void cand(num t) {
+      final d = (t - v).abs().toDouble();
+      if (d <= tol && d < bestD) {
+        bestD = d;
+        best = t.round();
+      }
+    }
+
+    if (snapToPlayhead) cand(pos.value);
+    if (snapToTransient && transients.isNotEmpty) {
+      var lo = 0, hi = transients.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (transients[mid] < v) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      if (lo < transients.length) cand(transients[lo]);
+      if (lo > 0) cand(transients[lo - 1]);
+    }
+    if (best != null) return best!;
+    if (snapToGrid && bpm != null) {
+      final step = gridStepBeats(viewPps) * beatMs;
+      if (step > 0) return (((v - gridOffsetMs) / step).round() * step + gridOffsetMs).round().clamp(0, durationMs).toInt();
+    }
+    return v;
+  }
+
+  // ===================== BPM grid =====================
+  double get beatMs => bpm == null ? 0 : 60000 / bpm!;
+
+  /// Finest subdivision (in beats) that is wide enough to be useful at this zoom.
+  double gridStepBeats(double pps) {
+    if (bpm == null) return 1;
+    final beatPx = beatMs * pps / 1000;
+    for (final d in const [0.125, 0.25, 0.5, 1.0]) {
+      if (d * beatPx >= 14) return d;
+    }
+    var m = 1;
+    while (beatsPerBar * m * beatPx < 14 && m < 4096) {
+      m *= 2;
+    }
+    return (beatsPerBar * m).toDouble();
+  }
+
+  void setBpm(double? v) {
+    bpm = (v == null || v.isNaN || v <= 0) ? null : v.clamp(20, 400).toDouble();
+    _persistGrid();
+  }
+
+  void setGridOffset(double ms) {
+    gridOffsetMs = ms;
+    _persistGrid();
+  }
+
+  void setBeatsPerBar(int n) {
+    beatsPerBar = n.clamp(1, 16).toInt();
+    _persistGrid();
+  }
+
+  void setSnapToGrid(bool v) {
+    snapToGrid = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setSnapToTransient(bool v) {
+    snapToTransient = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setAutoSort(bool v) {
+    autoSort = v;
+    _autoSortIfNeeded();
+    _save();
+    notifyListeners();
+  }
+
+  void _persistGrid() {
+    final path = current?.path;
+    if (path != null) {
+      if (bpm == null) {
+        _songGrid.remove(path);
+      } else {
+        _songGrid[path] = {'bpm': bpm, 'offset': gridOffsetMs, 'bars': beatsPerBar};
+      }
+    }
+    _save();
+    notifyListeners();
+  }
+
+  void _loadGridFor(String path) {
+    final g = _songGrid[path];
+    if (g is Map) {
+      bpm = (g['bpm'] as num?)?.toDouble();
+      gridOffsetMs = (g['offset'] as num?)?.toDouble() ?? 0;
+      beatsPerBar = ((g['bars'] as num?)?.toInt() ?? 4).clamp(1, 16).toInt();
+    } else {
+      bpm = null;
+      gridOffsetMs = 0;
+      beatsPerBar = 4;
+    }
+  }
+
+  /// Onset times (ms) from the base waveform peaks: positive jumps in peak amplitude.
+  static List<int> detectTransients(Waveform w) {
+    if (w.levels.isEmpty) return [];
+    final lvl = w.levels.first;
+    final n = lvl.data.length ~/ 2;
+    if (n < 16) return [];
+    final a = List<double>.generate(n, (i) => math.max(lvl.data[i * 2].abs(), lvl.data[i * 2 + 1].abs()));
+    final f = List<double>.filled(n, 0);
+    for (var i = 6; i < n; i++) {
+      var m = 0.0;
+      for (var k = 1; k <= 6; k++) {
+        m += a[i - k];
+      }
+      f[i] = math.max(0, a[i] - m / 6);
+    }
+    final sorted = [...f]..sort();
+    final thr = math.max(0.03, sorted[(n * 0.9).floor().clamp(0, n - 1).toInt()]);
+    final msPer = lvl.samplesPerPeak * 1000 / w.sampleRate;
+    final out = <int>[];
+    var last = -1000;
+    for (var i = 1; i < n - 1; i++) {
+      if (f[i] >= thr && f[i] >= f[i - 1] && f[i] > f[i + 1]) {
+        final t = (i * msPer).round();
+        if (t - last >= 60) {
+          out.add(t);
+          last = t;
+        }
+      }
+    }
+    return out;
+  }
+
+  // ===================== auto sort =====================
+  void _autoSortIfNeeded() {
+    if (!autoSort || _batch) return;
+    final idx = [for (var i = 0; i < lines.length; i++) if (lines[i].line.startMs != null) i];
+    final sorted = [...idx]..sort((x, y) {
+        final c = lines[x].line.startMs!.compareTo(lines[y].line.startMs!);
+        return c != 0 ? c : x.compareTo(y);
+      });
+    if (listEquals(idx, sorted)) return;
+    final pid = hasSelection ? lines[_selLine].id : null;
+    final copy = [for (final i in sorted) lines[i]];
+    for (var k = 0; k < idx.length; k++) {
+      lines[idx[k]] = copy[k];
+    }
+    if (pid != null) _selLine = lines.indexWhere((e) => e.id == pid);
+  }
+
+  // ===================== singers / background gating =====================
+  bool get singersEnabled => style.includeVoice;
+  bool get bgEnabled => style.bgStyle != BgStyle.omit;
+
+  // ===================== selection =====================
+  Lyrics toLyrics() => Lyrics(lines: [for (final e in lines) e.line], meta: [for (final m in meta) LrcMeta(key: m.key, value: m.value)]);
+
+  List<LyricLine> get plainLines => [for (final e in lines) e.line];
+
+  void select(int line, [int word = -1]) {
+    selLine = line;
+    selWord = word;
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    selLine = selWord = -1;
+    notifyListeners();
+  }
+
+  int get selCount => _sel.length;
+
+  /// Selected items as (line index, word) with word == -1 for a whole line, in reading order.
+  List<(int, int)> get selItems {
+    final out = <(int, int)>[];
+    for (final (id, w) in _sel) {
+      final i = lines.indexWhere((e) => e.id == id);
+      if (i >= 0) out.add((i, w));
+    }
+    out.sort((x, y) => x.$1 != y.$1 ? x.$1.compareTo(y.$1) : x.$2.compareTo(y.$2));
+    return out;
+  }
+
+  Set<(int, int)> get selSet => selItems.toSet();
+
+  /// True when the line or any of its words is selected.
+  bool lineSelected(int line) => line >= 0 && line < lines.length && _sel.any((k) => k.$1 == lines[line].id);
+
+  bool isSel(int line, int word) => line >= 0 && line < lines.length && _sel.contains((lines[line].id, word));
+
+  /// Distinct line indexes touched by the selection.
+  List<int> get selLines => {for (final it in selItems) it.$1}.toList()..sort();
+
+  /// Ctrl+click: add or remove one item.
+  void toggleSelect(int line, int word) {
+    if (line < 0 || line >= lines.length) return;
+    final k = (lines[line].id, word);
+    if (_sel.contains(k)) {
+      _sel = {..._sel}..remove(k);
+      if (_sel.isEmpty) {
+        _selLine = -1;
+        _selWord = -1;
+        _anchor = null;
+      } else {
+        final it = selItems.last;
+        _selLine = it.$1;
+        _selWord = it.$2;
+      }
+    } else {
+      _sel = {..._sel, k};
+      _selLine = line;
+      _selWord = word;
+      _anchor = (line, word);
+    }
+    notifyListeners();
+  }
+
+  /// Shift+click: select everything between the anchor and this item.
+  void rangeSelect(int line, int word) {
+    if (line < 0 || line >= lines.length) return;
+    final a = _anchor;
+    if (a == null || a.$1 >= lines.length) {
+      select(line, word);
+      return;
+    }
+    final next = <(int, int)>{};
+    if (a.$2 >= 0 && word >= 0) {
+      var from = a, to = (line, word);
+      if (from.$1 > to.$1 || (from.$1 == to.$1 && from.$2 > to.$2)) {
+        final t = from;
+        from = to;
+        to = t;
+      }
+      for (var i = from.$1; i <= to.$1; i++) {
+        final n = lines[i].line.words.length;
+        final lo = i == from.$1 ? from.$2 : 0;
+        final hi = i == to.$1 ? to.$2 : n - 1;
+        for (var w = lo; w <= hi && w < n; w++) {
+          next.add((lines[i].id, w));
+        }
+      }
+    } else {
+      final lo = math.min(a.$1, line), hi = math.max(a.$1, line);
+      for (var i = lo; i <= hi; i++) {
+        next.add((lines[i].id, -1));
+      }
+    }
+    _sel = next;
+    _selLine = line;
+    _selWord = word;
+    notifyListeners();
+  }
+
+  bool get hasSelection => selLine >= 0 && selLine < lines.length;
+
+  int get activeLine {
+    final p = pos.value;
+    int best = -1, bestStart = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].line.isBg) continue;
+      final s = lines[i].line.startMs;
+      if (s != null && s <= p && s >= bestStart) {
+        best = i;
+        bestStart = s;
+      }
+    }
+    return best;
+  }
+
+  static int activeWordIn(LyricLine l, int p) {
+    int w = -1;
+    for (var k = 0; k < l.words.length; k++) {
+      if (l.words[k].startMs <= p) w = k;
+    }
+    return w;
+  }
+
+  /// Time of the selected word/line, or null.
+  int? get selectedTime {
+    if (!hasSelection) return null;
+    final l = lines[selLine].line;
+    if (selWord >= 0 && selWord < l.words.length) return l.words[selWord].startMs;
+    return l.startMs;
+  }
+
+  String get selectedText {
+    if (!hasSelection) return '';
+    final l = lines[selLine].line;
+    if (selWord >= 0 && selWord < l.words.length) return l.words[selWord].text.trim();
+    return l.text;
+  }
+
+  // ===================== lyrics editing =====================
+  void setLineStart(int i, int ms) {
+    if (i < 0 || i >= lines.length) return;
+    _push();
+    final l = lines[i].line;
+    final d = l.startMs == null ? 0 : ms - l.startMs!;
+    lines[i].line = cl(l, start: ms, words: [for (final w in l.words) cw(w, start: math.max(0, w.startMs + d), end: w.endMs == null ? null : math.max(0, w.endMs! + d))]);
+    _autoSortIfNeeded();
+    notifyListeners();
+  }
+
+  void setWordStart(int i, int w, int ms, {bool clamp = true}) {
+    if (i < 0 || i >= lines.length) return;
+    final l = lines[i].line;
+    if (w < 0 || w >= l.words.length) return;
+    _push();
+    var v = ms;
+    if (clamp) {
+      final lo = w > 0 ? l.words[w - 1].startMs : 0;
+      var hi = w < l.words.length - 1 ? l.words[w + 1].startMs : durationMs;
+      final e = l.words[w].endMs;
+      if (e != null) hi = math.min(hi, e);
+      v = v.clamp(lo, math.max(lo, hi)).toInt();
+    }
+    final words = [...l.words];
+    words[w] = cw(words[w], start: v);
+    lines[i].line = cl(l, start: w == 0 ? v : l.startMs, words: words);
+    _autoSortIfNeeded();
+    notifyListeners();
+  }
+
+  void setSelectedTime(int ms) {
+    if (!hasSelection) return;
+    final l = lines[selLine].line;
+    if (selWord >= 0 && selWord < l.words.length) {
+      setWordStart(selLine, selWord, ms.clamp(0, durationMs).toInt());
+    } else {
+      setLineStart(selLine, ms.clamp(0, durationMs).toInt());
+    }
+  }
+
+  void nudgeSelected(int delta) {
+    if (selCount > 1) {
+      beginEdit();
+      shiftSelected(delta);
+      endEdit();
+      return;
+    }
+    final t = selectedTime;
+    if (t != null) setSelectedTime(math.max(0, t + delta));
+  }
+
+  /// Moves every selected line/word by `delta` ms (call inside beginEdit/endEdit).
+  void shiftSelected(int delta) {
+    final items = selItems;
+    final lineItems = {for (final it in items) if (it.$2 < 0) it.$1};
+    for (final i in lineItems) {
+      final s = lines[i].line.startMs;
+      if (s != null) setLineStart(i, math.max(0, s + delta));
+    }
+    final words = [for (final it in items) if (it.$2 >= 0 && !lineItems.contains(it.$1)) it];
+    if (delta > 0) words.sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : y.$2.compareTo(x.$2));
+    for (final (i, w) in words) {
+      if (w < lines[i].line.words.length) setWordStart(i, w, math.max(0, lines[i].line.words[w].startMs + delta));
+    }
+  }
+
+  void snapSelectedToPlayhead() => setSelectedTime(pos.value);
+
+  void setSelectedText(String text) {
+    if (!hasSelection) return;
+    if (selWord >= 0 && selWord < lines[selLine].line.words.length) {
+      setWordText(selLine, selWord, text);
+    } else {
+      setLineText(selLine, text);
+    }
+  }
+
+  static final _token = RegExp(r'\S+\s*');
+
+  void setLineText(int i, String text) {
+    if (i < 0 || i >= lines.length) return;
+    final now = DateTime.now();
+    if (!(_textKey == lines[i].id && now.difference(_textAt).inMilliseconds < 1200)) {
+      _push();
+    }
+    _textKey = lines[i].id;
+    _textAt = now;
+    final l = lines[i].line;
+    var words = l.words;
+    if (words.isNotEmpty) {
+      final toks = _token.allMatches(text).map((m) => m.group(0)!).toList();
+      if (toks.length == words.length) {
+        words = [for (var k = 0; k < toks.length; k++) cw(words[k], text: toks[k])];
+      } else if (toks.isEmpty) {
+        words = [];
+      } else {
+        final start = l.startMs ?? words.first.startMs;
+        final end = math.max(start + toks.length * 150, words.last.startMs + 300);
+        final n = toks.length;
+        words = [for (var k = 0; k < n; k++) LyricWord(startMs: start + ((end - start) ~/ n) * k, endMs: null, text: toks[k])];
+      }
+    }
+    lines[i].line = cl(l, text: text, words: words);
+    notifyListeners();
+  }
+
+  void setWordText(int i, int w, String text) {
+    if (i < 0 || i >= lines.length) return;
+    final l = lines[i].line;
+    if (w < 0 || w >= l.words.length) return;
+    final now = DateTime.now();
+    final key = lines[i].id * 1000 + w;
+    if (!(_textKey == key && now.difference(_textAt).inMilliseconds < 1200)) {
+      _push();
+    }
+    _textKey = key;
+    _textAt = now;
+    final old = l.words[w].text;
+    final trailing = old.substring(old.trimRight().length);
+    final words = [...l.words];
+    words[w] = cw(words[w], text: text.trim() + trailing);
+    lines[i].line = cl(l, text: words.map((x) => x.text).join().trim(), words: words);
+    notifyListeners();
+  }
+
+  Future<LyricLine?> _evenWords(int i) async {
+    final l = lines[i].line;
+    if (l.text.trim().isEmpty) return null;
+    final start = l.startMs ?? pos.value;
+    final end = l.isBg ? start + 2000 : (nextStartAfter(plainLines, start) ?? math.min(durationMs, start + 3000));
+    return lineWithEvenWords(text: l.text, startMs: start, endMs: math.max(end, start + 300));
+  }
+
+  Future<void> enableWords(int i) async {
+    if (i < 0 || i >= lines.length) return;
+    final nl = await _evenWords(i);
+    if (nl == null) return;
+    _push();
+    lines[i].line = cl(lines[i].line, start: lines[i].line.startMs ?? nl.startMs, words: nl.words);
+    selLine = i;
+    selWord = 0;
+    _autoSortIfNeeded();
+    notifyListeners();
+  }
+
+  /// Word timing for every timed line that has text and no word timing yet.
+  Future<void> enableWordsAll() async {
+    final results = <int, LyricLine>{};
+    for (var i = 0; i < lines.length; i++) {
+      final l = lines[i].line;
+      if (l.words.isEmpty && l.startMs != null && l.text.trim().isNotEmpty) {
+        final nl = await _evenWords(i);
+        if (nl != null) results[i] = nl;
+      }
+    }
+    if (results.isEmpty) {
+      message = 'No timed lines without word timing were found.';
+      notifyListeners();
+      return;
+    }
+    _push();
+    results.forEach((i, nl) {
+      if (i < lines.length) lines[i].line = cl(lines[i].line, words: nl.words);
+    });
+    message = 'Word timing added to ${results.length} lines (evenly spread - drag to refine).';
+    notifyListeners();
+  }
+
+  void disableWords(int i) {
+    if (i < 0 || i >= lines.length) return;
+    _push();
+    final l = lines[i].line;
+    lines[i].line = cl(l, words: const []);
+    selWord = -1;
+    notifyListeners();
+  }
+
+  void disableWordsAll() {
+    _push();
+    for (final e in lines) {
+      e.line = cl(e.line, words: const []);
+    }
+    selWord = -1;
+    notifyListeners();
+  }
+
+  void addLineAt(int ms, {int? after}) {
+    _push();
+    final at = after != null ? after + 1 : lines.length;
+    lines.insert(at, EditLine(_nextId++, LyricLine(startMs: ms, text: '', words: const [], voice: null, isBg: false)));
+    selLine = at;
+    selWord = -1;
+    _autoSortIfNeeded();
+    notifyListeners();
+  }
+
+  void addLineAtPlayhead() => addLineAt(pos.value, after: selLine >= 0 ? selLine : null);
+
+  void deleteLine(int i) {
+    if (i < 0 || i >= lines.length) return;
+    _push();
+    lines.removeAt(i);
+    selLine = selWord = -1;
+    notifyListeners();
+  }
+
+  void deleteSelected() {
+    if (!hasSelection) return;
+    if (selCount > 1) {
+      _push();
+      final items = selItems;
+      final lineItems = {for (final it in items) if (it.$2 < 0) it.$1};
+      final words = [for (final it in items) if (it.$2 >= 0 && !lineItems.contains(it.$1)) it]..sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : y.$2.compareTo(x.$2));
+      for (final (i, w) in words) {
+        final l = lines[i].line;
+        if (w >= l.words.length) continue;
+        final ws = [...l.words]..removeAt(w);
+        lines[i].line = cl(l, text: ws.map((x) => x.text).join().trim(), words: ws);
+      }
+      for (final i in lineItems.toList()..sort((x, y) => y.compareTo(x))) {
+        lines.removeAt(i);
+      }
+      selLine = -1;
+      selWord = -1;
+      notifyListeners();
+      return;
+    }
+    if (selWord >= 0 && selWord < lines[selLine].line.words.length) {
+      deleteWord(selLine, selWord);
+    } else {
+      deleteLine(selLine);
+    }
+  }
+
+  void mergeWithNext(int i) {
+    if (i < 0 || i + 1 >= lines.length) return;
+    _push();
+    final a = lines[i].line, b = lines[i + 1].line;
+    final bothWords = a.words.isNotEmpty && b.words.isNotEmpty;
+    final aWords = [
+      for (var k = 0; k < a.words.length; k++)
+        cw(a.words[k], text: k == a.words.length - 1 && !a.words[k].text.endsWith(' ') ? '${a.words[k].text} ' : a.words[k].text),
+    ];
+    lines[i].line = cl(a, start: a.startMs ?? b.startMs, text: '${a.text} ${b.text}'.trim(), words: bothWords ? [...aWords, ...b.words] : const []);
+    lines.removeAt(i + 1);
+    selLine = i;
+    selWord = -1;
+    notifyListeners();
+  }
+
+  void splitAtSelectedWord(int i) {
+    final l = lines[i].line;
+    final w = selLine == i ? selWord : -1;
+    if (w <= 0 || w >= l.words.length) {
+      message = 'Select a word (other than the first) to split the line before it.';
+      notifyListeners();
+      return;
+    }
+    _push();
+    final a = l.words.sublist(0, w), b = l.words.sublist(w);
+    String join(List<LyricWord> ws) => ws.map((x) => x.text).join().trim();
+    lines[i].line = cl(l, text: join(a), words: a);
+    lines.insert(i + 1, EditLine(_nextId++, LyricLine(startMs: b.first.startMs, text: join(b), words: b, voice: l.voice, isBg: l.isBg)));
+    selLine = i + 1;
+    selWord = 0;
+    notifyListeners();
+  }
+
+  void deleteWord(int i, int w) {
+    final l = lines[i].line;
+    if (w < 0 || w >= l.words.length) return;
+    _push();
+    final words = [...l.words]..removeAt(w);
+    lines[i].line = cl(l, text: words.map((x) => x.text).join().trim(), words: words);
+    selWord = -1;
+    notifyListeners();
+  }
+
+  void mergeWordWithNext(int i, int w) {
+    final l = lines[i].line;
+    if (w < 0 || w + 1 >= l.words.length) return;
+    _push();
+    final words = [...l.words];
+    words[w] = cw(words[w], text: words[w].text + words[w + 1].text, end: words[w + 1].endMs);
+    words.removeAt(w + 1);
+    lines[i].line = cl(l, words: words);
+    notifyListeners();
+  }
+
+  void reorder(int oldIndex, int newIndex) {
+    _push();
+    if (newIndex > oldIndex) newIndex -= 1;
+    final e = lines.removeAt(oldIndex);
+    lines.insert(newIndex, e);
+    selLine = newIndex;
+    notifyListeners();
+  }
+
+  void sortByTime() {
+    _push();
+    lines.sort((a, b) => (a.line.startMs ?? 1 << 30).compareTo(b.line.startMs ?? 1 << 30));
+    selLine = selWord = -1;
+    notifyListeners();
+  }
+
+  Future<void> importPlainText(String text) async {
+    final l = await plainToLyrics(text: text);
+    _push();
+    lines = [for (final x in l.lines) EditLine(_nextId++, x)];
+    selLine = lines.isEmpty ? -1 : 0;
+    selWord = -1;
+    notifyListeners();
+  }
+
+  /// Tap-to-stamp: stamps the selected word/line at the playhead, then advances.
+  void tapStamp() {
+    if (lines.isEmpty) return;
+    if (!hasSelection) {
+      final firstUntimed = lines.indexWhere((e) => e.line.startMs == null);
+      selLine = firstUntimed >= 0 ? firstUntimed : 0;
+      selWord = lines[selLine].line.words.isEmpty ? -1 : 0;
+    }
+    final i = selLine;
+    final l = lines[i].line;
+    if (l.words.isEmpty || selWord < 0) {
+      setLineStart(i, pos.value);
+      _advance(i, -1);
+    } else {
+      final w = selWord.clamp(0, l.words.length - 1).toInt();
+      setWordStart(i, w, pos.value, clamp: false);
+      _advance(i, w);
+    }
+  }
+
+  void _advance(int i, int w) {
+    final l = lines[i].line;
+    if (w >= 0 && w + 1 < l.words.length) {
+      selWord = w + 1;
+    } else if (i + 1 < lines.length) {
+      selLine = i + 1;
+      selWord = lines[i + 1].line.words.isEmpty ? -1 : 0;
+    }
+    notifyListeners();
+  }
+
+  // ===================== multi-selection actions =====================
+  void setVoiceSelected(String? v) {
+    final idx = [for (final i in selLines) if (!lines[i].line.isBg) i];
+    if (idx.isEmpty) return;
+    _push();
+    for (final i in idx) {
+      lines[i].line = cl(lines[i].line, voice: v);
+    }
+    notifyListeners();
+  }
+
+  void toggleBgSelected() {
+    final idx = selLines;
+    if (idx.isEmpty) return;
+    _push();
+    final makeBg = !lines[idx.first].line.isBg;
+    for (final i in idx) {
+      lines[i].line = cl(lines[i].line, isBg: makeBg, voice: null);
+    }
+    notifyListeners();
+  }
+
+  Future<void> enableWordsSelected() async {
+    final results = <int, LyricLine>{};
+    for (final i in selLines) {
+      final l = lines[i].line;
+      if (l.words.isEmpty && l.startMs != null && l.text.trim().isNotEmpty) {
+        final nl = await _evenWords(i);
+        if (nl != null) results[i] = nl;
+      }
+    }
+    if (results.isEmpty) return;
+    _push();
+    results.forEach((i, nl) {
+      if (i < lines.length) lines[i].line = cl(lines[i].line, words: nl.words);
+    });
+    notifyListeners();
+  }
+
+  void disableWordsSelected() {
+    _push();
+    for (final i in selLines) {
+      lines[i].line = cl(lines[i].line, words: const []);
+    }
+    notifyListeners();
+  }
+
+  // ===================== singers, background vocals, word ends =====================
+  void setVoice(int i, String? v) {
+    if (i < 0 || i >= lines.length) return;
+    _push();
+    lines[i].line = cl(lines[i].line, voice: v);
+    notifyListeners();
+  }
+
+  /// Adds a background vocal line right below main line `after`, starting at the playhead.
+  void addBgLine(int after, String text) {
+    if (after < 0 || after >= lines.length || text.trim().isEmpty) return;
+    final start = pos.value;
+    final end = math.max(math.min(durationMs, start + 2000), start + 300);
+    final nl = lineWithEvenWords(text: text.trim(), startMs: start, endMs: end);
+    _push();
+    lines.insert(after + 1, EditLine(_nextId++, cl(nl, isBg: true)));
+    selLine = after + 1;
+    selWord = -1;
+    notifyListeners();
+  }
+
+  void toggleBg(int i) {
+    if (i < 0 || i >= lines.length) return;
+    _push();
+    final l = lines[i].line;
+    lines[i].line = cl(l, isBg: !l.isBg, voice: null);
+    notifyListeners();
+  }
+
+  int? get selectedEnd {
+    if (!hasSelection || selWord < 0) return null;
+    final l = lines[selLine].line;
+    return selWord < l.words.length ? l.words[selWord].endMs : null;
+  }
+
+  /// Sets (or clears with null) the explicit end of a word.
+  void setWordEnd(int i, int w, int? ms) {
+    if (i < 0 || i >= lines.length) return;
+    final l = lines[i].line;
+    if (w < 0 || w >= l.words.length) return;
+    _push();
+    final words = [...l.words];
+    final start = words[w].startMs;
+    words[w] = cw(words[w], end: ms == null ? null : ms.clamp(start, math.max(start, durationMs)).toInt());
+    lines[i].line = cl(l, words: words);
+    notifyListeners();
+  }
+
+  void setSelectedEnd(int? ms) {
+    if (hasSelection && selWord >= 0) setWordEnd(selLine, selWord, ms);
+  }
+
+  /// Gives every word without an end an explicit one (next word start / line end).
+  void fillWordEnds() {
+    _push();
+    final all = plainLines;
+    var n = 0;
+    for (final e in lines) {
+      final l = e.line;
+      if (l.words.isEmpty) continue;
+      final lineEnd = l.isBg || l.startMs == null ? null : nextStartAfter(all, l.startMs!);
+      final words = [
+        for (var k = 0; k < l.words.length; k++)
+          if (l.words[k].endMs != null)
+            l.words[k]
+          else
+            cw(l.words[k], end: k + 1 < l.words.length ? l.words[k + 1].startMs : (lineEnd ?? l.words[k].startMs + 600))
+      ];
+      n += l.words.where((w) => w.endMs == null).length;
+      e.line = cl(l, words: words);
+    }
+    message = 'Filled $n word end times.';
+    notifyListeners();
+  }
+
+  void clearWordEnds() {
+    _push();
+    for (final e in lines) {
+      if (e.line.words.isNotEmpty) e.line = cl(e.line, words: [for (final w in e.line.words) cw(w, end: null)]);
+    }
+    notifyListeners();
+  }
+
+  void seekBy(int deltaMs) => seek(pos.value + deltaMs);
+
+  // ===================== settings =====================
+  void setThemeMode(ThemeMode m) {
+    themeMode = m;
+    _save();
+    notifyListeners();
+  }
+
+  void setSeekStep(int s) {
+    seekStepSec = s.clamp(1, 30).toInt();
+    _save();
+    notifyListeners();
+  }
+
+  void setShowWordEnds(bool v) {
+    showWordEnds = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setStyle(LrcStyle s) {
+    style = s;
+    _save();
+    notifyListeners();
+  }
+
+  Future<File> _settingsFile() async => File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}settings.json');
+
+  static T _en<T extends Enum>(List<T> values, Object? name, T fallback) {
+    for (final e in values) {
+      if (e.name == name) return e;
+    }
+    return fallback;
+  }
+
+  Future<void> loadSettings() async {
+    try {
+      final f = await _settingsFile();
+      if (!await f.exists()) return;
+      final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      themeMode = _en(ThemeMode.values, m['theme'], themeMode);
+      seekStepSec = ((m['seekStep'] as num?)?.toInt() ?? 5).clamp(1, 30).toInt();
+      showWordEnds = m['showWordEnds'] == true;
+      snapToPlayhead = m['snapPlayhead'] != false;
+      snapToGrid = m['snapGrid'] != false;
+      snapToTransient = m['snapTransient'] == true;
+      autoSort = m['autoSort'] == true;
+      final sg = m['songGrid'];
+      if (sg is Map) _songGrid = Map<String, dynamic>.from(sg);
+      embed = m['embed'] != false;
+      sidecar = m['sidecar'] != false;
+      embedFormat = _en(LrcFormat.values, m['embedFormat'], embedFormat);
+      sidecarFormat = _en(LrcFormat.values, m['sidecarFormat'], sidecarFormat);
+      style = LrcStyle(
+        wordTags: _en(WordTagStyle.values, m['wordTags'], style.wordTags),
+        includeVoice: m['includeVoice'] != false,
+        bgStyle: _en(BgStyle.values, m['bgStyle'], style.bgStyle),
+        precision: _en(TimePrecision.values, m['precision'], style.precision),
+      );
+    } catch (_) {
+      // corrupt settings file: keep defaults
+    }
+  }
+
+  void _save() {
+    unawaited(() async {
+      try {
+        final f = await _settingsFile();
+        await f.create(recursive: true);
+        await f.writeAsString(jsonEncode({
+          'theme': themeMode.name,
+          'seekStep': seekStepSec,
+          'showWordEnds': showWordEnds,
+          'snapPlayhead': snapToPlayhead,
+          'snapGrid': snapToGrid,
+          'snapTransient': snapToTransient,
+          'autoSort': autoSort,
+          'songGrid': _songGrid,
+          'embed': embed,
+          'sidecar': sidecar,
+          'embedFormat': embedFormat.name,
+          'sidecarFormat': sidecarFormat.name,
+          'wordTags': style.wordTags.name,
+          'includeVoice': style.includeVoice,
+          'bgStyle': style.bgStyle.name,
+          'precision': style.precision.name,
+        }));
+      } catch (_) {}
+    }());
+  }
+
+  Future<void> resetSettings() async {
+    themeMode = ThemeMode.dark;
+    seekStepSec = 5;
+    showWordEnds = false;
+    snapToPlayhead = true;
+    snapToGrid = true;
+    snapToTransient = false;
+    autoSort = false;
+    embed = true;
+    sidecar = true;
+    embedFormat = LrcFormat.enhanced;
+    sidecarFormat = LrcFormat.enhanced;
+    style = LrcStyle(wordTags: WordTagStyle.startEndPaired, includeVoice: true, bgStyle: BgStyle.bracket, precision: TimePrecision.milliseconds);
+    _save();
+    notifyListeners();
+  }
+
+  Future<void> clearWaveformCache() async {
+    try {
+      final d = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}peaks');
+      if (await d.exists()) await d.delete(recursive: true);
+      message = 'Waveform cache cleared.';
+    } catch (e) {
+      message = 'Could not clear cache: $e';
+    }
+    notifyListeners();
+  }
+
+  // ===================== export =====================
+  void updateTags(EditableTags t) {
+    tags = t;
+    writeMetadata = true;
+    notifyListeners();
+  }
+
+  void setExport({bool? embed, bool? sidecar, bool? writeMetadata, LrcFormat? embedFormat, LrcFormat? sidecarFormat}) {
+    this.embed = embed ?? this.embed;
+    this.sidecar = sidecar ?? this.sidecar;
+    this.writeMetadata = writeMetadata ?? this.writeMetadata;
+    this.embedFormat = embedFormat ?? this.embedFormat;
+    this.sidecarFormat = sidecarFormat ?? this.sidecarFormat;
+    _save();
+    notifyListeners();
+  }
+
+  void clearSidecarDir() {
+    sidecarDir = null;
+    notifyListeners();
+  }
+
+  Future<void> pickSidecarDir() async {
+    sidecarDir = await FilePicker.platform.getDirectoryPath();
+    notifyListeners();
+  }
+
+  Future<void> saveMetadata() => _export(metadata: true, embedLyrics: false, lrcFile: false);
+
+  Future<void> export() => _export(metadata: writeMetadata, embedLyrics: embed, lrcFile: sidecar);
+
+  Future<void> _export({required bool metadata, required bool embedLyrics, required bool lrcFile}) async {
+    final t = current;
+    if (t == null) return;
+    if (!embedLyrics && !lrcFile && !metadata) {
+      message = 'Nothing selected to export. Open Export settings to choose targets.';
+      notifyListeners();
+      return;
+    }
+    try {
+      final report = await exportLyrics(
+        req: ExportRequest(
+          audioPath: t.path,
+          lyrics: toLyrics(),
+          tags: tags,
+          writeMetadata: metadata,
+          embedLyrics: embedLyrics,
+          embedFormat: embedFormat,
+          writeSidecar: lrcFile,
+          sidecarFormat: sidecarFormat,
+          style: style,
+          sidecarDir: sidecarDir,
+        ),
+      );
+      final parts = <String>[
+        if (report.embedded) 'Embedded in tags',
+        if (report.sidecarPath != null) 'Saved ${report.sidecarPath}',
+        if (metadata) 'Metadata updated',
+      ];
+      message = '${parts.join(' · ')}${report.warnings.isEmpty ? '' : '\n${report.warnings.join('\n')}'}';
+      dirty = false;
+      final info = await readTrackInfo(path: t.path);
+      current = info;
+      final idx = tracks.indexWhere((x) => x.path == info.path);
+      if (idx >= 0) tracks[idx] = info;
+    } catch (e) {
+      message = 'Export failed: $e';
+    }
+    notifyListeners();
+  }
+}
+
+/// Key/value LRC header entry kept separate from the generated type.
+class LyricsMetaEntry {
+  LyricsMetaEntry(this.key, this.value);
+  final String key;
+  final String value;
+}
+
+/// Effective end of word `k` of line `i`: explicit end, else next word start, else line end.
+int wordEndMs(List<LyricLine> lines, int i, int k) {
+  final l = lines[i];
+  final w = l.words[k];
+  if (w.endMs != null) return w.endMs!;
+  if (k + 1 < l.words.length) return l.words[k + 1].startMs;
+  if (!l.isBg && l.startMs != null) {
+    final n = nextStartAfter(lines, l.startMs!);
+    if (n != null) return n;
+  }
+  return w.startMs + 600;
+}
