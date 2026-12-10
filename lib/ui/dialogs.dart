@@ -30,7 +30,7 @@ Future<void> showImportTextDialog(BuildContext context, AppState app) async {
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Import plain text lyrics'),
-      content: SizedBox(width: 520, child: TextField(controller: c, maxLines: 14, autofocus: true, decoration: const InputDecoration(hintText: 'One lyric line per row'))),
+      content: SizedBox(width: 520, child: TextField(controller: c, maxLines: 14, autofocus: true, decoration: const InputDecoration(hintText: 'One lyric line per row — or paste an LRC (timestamps and v1:/v2: tags are detected)'))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Import')),
@@ -209,4 +209,68 @@ class _LyricsTextViewState extends State<_LyricsTextView> {
       },
     );
   }
+}
+
+/// Splits a word into two glued syllables: pick the letter and the moment where the second one starts.
+Future<void> showSplitWordDialog(BuildContext context, AppState app, int line, int word) async {
+  final w = app.lines[line].line.words[word];
+  final core = w.text.trimRight();
+  if (core.length < 2) {
+    app.toast('A word needs at least 2 letters to be split.');
+    return;
+  }
+  var cut = (core.length / 2).ceil().clamp(1, core.length - 1).toInt();
+  final timeC = TextEditingController(text: fmtTs(app.splitDefaultTime(line, word)));
+  final res = await showDialog<(int, int)>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setS) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          title: const Text('Split word'),
+          content: SizedBox(
+            width: 440,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: core.substring(0, cut), style: TextStyle(color: cs.primary)),
+                    TextSpan(text: ' | ', style: TextStyle(color: cs.onSurfaceVariant)),
+                    TextSpan(text: core.substring(cut), style: TextStyle(color: cs.tertiary)),
+                  ]),
+                  style: Theme.of(ctx).textTheme.headlineMedium,
+                ),
+              ),
+              if (core.length > 2) Slider(min: 1, max: (core.length - 1).toDouble(), divisions: core.length - 2, value: cut.toDouble(), label: '${core.substring(0, cut)} | ${core.substring(cut)}', onChanged: (v) => setS(() => cut = v.round())),
+              const SizedBox(height: 8),
+              Row(children: [
+                SizedBox(
+                  width: 140,
+                  child: TextField(controller: timeC, textAlign: TextAlign.center, decoration: const InputDecoration(labelText: 'Second part starts at', hintText: 'mm:ss.xx')),
+                ),
+                const SizedBox(width: 8),
+                ExButton(label: '= playhead', compact: true, onPressed: () => timeC.text = fmtTs(app.pos.value)),
+                const SizedBox(width: 6),
+                ExButton(label: 'Middle', compact: true, tonal: false, onPressed: () => timeC.text = fmtTs(app.lines[line].line.words[word].startMs + (wordEndMs(app.plainLines, line, word) - app.lines[line].line.words[word].startMs) ~/ 2)),
+              ]),
+              const SizedBox(height: 8),
+              Text('The two parts stay joined without a space (like “tur·moil;”) and are linked on the waveform.', style: Theme.of(ctx).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final ms = parseTs(timeC.text);
+                if (ms == null) return;
+                Navigator.pop(ctx, (cut, ms));
+              },
+              child: const Text('Split'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (res != null) app.splitWord(line, word, res.$1, res.$2);
 }

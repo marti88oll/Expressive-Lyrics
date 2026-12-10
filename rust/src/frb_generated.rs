@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -763191700;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1266829320;
 
 // Section: executor
 
@@ -716,6 +716,42 @@ fn wire__crate__api__player__player_unload_impl(
         },
     )
 }
+fn wire__crate__api__player__player_waveform_window_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_waveform_window",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_start_ms = <f64>::sse_decode(&mut deserializer);
+            let api_end_ms = <f64>::sse_decode(&mut deserializer);
+            let api_buckets = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::player::player_waveform_window(
+                    api_start_ms,
+                    api_end_ms,
+                    api_buckets,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__library__read_track_info_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -834,10 +870,12 @@ impl SseDecode for crate::api::library::ExportReport {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_embedded = <bool>::sse_decode(deserializer);
         let mut var_sidecarPath = <Option<String>>::sse_decode(deserializer);
+        let mut var_coverRefreshed = <bool>::sse_decode(deserializer);
         let mut var_warnings = <Vec<String>>::sse_decode(deserializer);
         return crate::api::library::ExportReport {
             embedded: var_embedded,
             sidecar_path: var_sidecarPath,
+            cover_refreshed: var_coverRefreshed,
             warnings: var_warnings,
         };
     }
@@ -855,6 +893,8 @@ impl SseDecode for crate::api::library::ExportRequest {
         let mut var_writeSidecar = <bool>::sse_decode(deserializer);
         let mut var_sidecarFormat = <crate::model::LrcFormat>::sse_decode(deserializer);
         let mut var_style = <crate::model::LrcStyle>::sse_decode(deserializer);
+        let mut var_legacyId3 = <bool>::sse_decode(deserializer);
+        let mut var_refreshCover = <bool>::sse_decode(deserializer);
         let mut var_sidecarDir = <Option<String>>::sse_decode(deserializer);
         return crate::api::library::ExportRequest {
             audio_path: var_audioPath,
@@ -866,6 +906,8 @@ impl SseDecode for crate::api::library::ExportRequest {
             write_sidecar: var_writeSidecar,
             sidecar_format: var_sidecarFormat,
             style: var_style,
+            legacy_id3: var_legacyId3,
+            refresh_cover: var_refreshCover,
             sidecar_dir: var_sidecarDir,
         };
     }
@@ -1125,9 +1167,11 @@ impl SseDecode for crate::peaks::PeakLevel {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_samplesPerPeak = <u32>::sse_decode(deserializer);
         let mut var_data = <Vec<f32>>::sse_decode(deserializer);
+        let mut var_bands = <Vec<f32>>::sse_decode(deserializer);
         return crate::peaks::PeakLevel {
             samples_per_peak: var_samplesPerPeak,
             data: var_data,
+            bands: var_bands,
         };
     }
 }
@@ -1243,8 +1287,8 @@ fn pde_ffi_dispatcher_primary_impl(
         8 => wire__crate__api__library__load_lyrics_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__player__player_load_impl(port, ptr, rust_vec_len, data_len),
         21 => wire__crate__api__player__player_unload_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__library__read_track_info_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__library__scan_library_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__library__read_track_info_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__library__scan_library_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1272,6 +1316,7 @@ fn pde_ffi_dispatcher_sync_impl(
         18 => wire__crate__api__player__player_seek_ms_impl(ptr, rust_vec_len, data_len),
         19 => wire__crate__api__player__player_set_loop_impl(ptr, rust_vec_len, data_len),
         20 => wire__crate__api__player__player_set_speed_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__player__player_waveform_window_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1319,6 +1364,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::ExportReport {
         [
             self.embedded.into_into_dart().into_dart(),
             self.sidecar_path.into_into_dart().into_dart(),
+            self.cover_refreshed.into_into_dart().into_dart(),
             self.warnings.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1348,6 +1394,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::ExportRequest {
             self.write_sidecar.into_into_dart().into_dart(),
             self.sidecar_format.into_into_dart().into_dart(),
             self.style.into_into_dart().into_dart(),
+            self.legacy_id3.into_into_dart().into_dart(),
+            self.refresh_cover.into_into_dart().into_dart(),
             self.sidecar_dir.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1516,6 +1564,7 @@ impl flutter_rust_bridge::IntoDart for crate::peaks::PeakLevel {
         [
             self.samples_per_peak.into_into_dart().into_dart(),
             self.data.into_into_dart().into_dart(),
+            self.bands.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1664,6 +1713,7 @@ impl SseEncode for crate::api::library::ExportReport {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.embedded, serializer);
         <Option<String>>::sse_encode(self.sidecar_path, serializer);
+        <bool>::sse_encode(self.cover_refreshed, serializer);
         <Vec<String>>::sse_encode(self.warnings, serializer);
     }
 }
@@ -1680,6 +1730,8 @@ impl SseEncode for crate::api::library::ExportRequest {
         <bool>::sse_encode(self.write_sidecar, serializer);
         <crate::model::LrcFormat>::sse_encode(self.sidecar_format, serializer);
         <crate::model::LrcStyle>::sse_encode(self.style, serializer);
+        <bool>::sse_encode(self.legacy_id3, serializer);
+        <bool>::sse_encode(self.refresh_cover, serializer);
         <Option<String>>::sse_encode(self.sidecar_dir, serializer);
     }
 }
@@ -1898,6 +1950,7 @@ impl SseEncode for crate::peaks::PeakLevel {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.samples_per_peak, serializer);
         <Vec<f32>>::sse_encode(self.data, serializer);
+        <Vec<f32>>::sse_encode(self.bands, serializer);
     }
 }
 

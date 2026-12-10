@@ -13,10 +13,18 @@ class PeakLevel {
   /// Interleaved (min, max) pairs in -1.0..=1.0.
   final Float32List data;
 
-  const PeakLevel({required this.samplesPerPeak, required this.data});
+  /// Three values per peak (bass, mid, treble), each in 0.0..=1.0 with the strongest band = 1.
+  /// They drive the RGB waveform: bass -> red, mid -> green, treble -> blue.
+  final Float32List bands;
+
+  const PeakLevel({
+    required this.samplesPerPeak,
+    required this.data,
+    required this.bands,
+  });
 
   @override
-  int get hashCode => samplesPerPeak.hashCode ^ data.hashCode;
+  int get hashCode => samplesPerPeak.hashCode ^ data.hashCode ^ bands.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -24,7 +32,8 @@ class PeakLevel {
       other is PeakLevel &&
           runtimeType == other.runtimeType &&
           samplesPerPeak == other.samplesPerPeak &&
-          data == other.data;
+          data == other.data &&
+          bands == other.bands;
 }
 
 class Waveform {

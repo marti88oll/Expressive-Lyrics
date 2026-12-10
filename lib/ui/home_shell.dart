@@ -54,7 +54,15 @@ class _HomeShellState extends State<HomeShell> {
           Expanded(
             child: ListenableBuilder(
               listenable: app,
-              builder: (context, _) => app.tab == 0 ? LibraryPane(app: app) : EditorPane(app: app),
+              builder: (context, _) => AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(position: Tween<Offset>(begin: const Offset(0.015, 0), end: Offset.zero).animate(anim), child: child),
+                ),
+                child: KeyedSubtree(key: ValueKey(app.tab), child: app.tab == 0 ? LibraryPane(app: app) : EditorPane(app: app)),
+              ),
             ),
           ),
         ]),

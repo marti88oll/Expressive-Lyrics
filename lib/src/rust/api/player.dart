@@ -39,3 +39,14 @@ void playerClearLoop() => RustLib.instance.api.crateApiPlayerPlayerClearLoop();
 int playerPositionMs() => RustLib.instance.api.crateApiPlayerPlayerPositionMs();
 
 bool playerIsPlaying() => RustLib.instance.api.crateApiPlayerPlayerIsPlaying();
+
+/// Zoomed-in waveform data from the loaded audio: `[mode, sample_rate, ...]` (see `peaks::waveform_window`).
+Float32List playerWaveformWindow({
+  required double startMs,
+  required double endMs,
+  required int buckets,
+}) => RustLib.instance.api.crateApiPlayerPlayerWaveformWindow(
+  startMs: startMs,
+  endMs: endMs,
+  buckets: buckets,
+);

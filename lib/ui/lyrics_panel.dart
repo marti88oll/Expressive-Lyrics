@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../theme/expressive.dart';
 import 'dialogs.dart';
 import 'menus.dart';
+import 'suggest_field.dart';
 
 /// Compact lyrics list (reading / reordering). Timing is edited on the waveform.
 class LyricsPanel extends StatelessWidget {
@@ -107,7 +108,13 @@ class _LineRowState extends State<_LineRow> {
       valueListenable: app.pos,
       builder: (context, p, _) {
         final isActive = app.activeLine == i;
-        return GestureDetector(
+        final dying = app.dyingLines.contains(app.lines[i].id);
+        return TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: dying ? 0 : 1),
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          builder: (context, v, child) => Opacity(opacity: v, child: Align(heightFactor: v, alignment: Alignment.topCenter, child: child)),
+          child: GestureDetector(
           onSecondaryTapUp: (d) => showLineMenu(context, app, d.globalPosition, i),
           child: Container(
             margin: EdgeInsets.fromLTRB(l.isBg ? 36 : 0, 2, 0, 2),
@@ -123,14 +130,15 @@ class _LineRowState extends State<_LineRow> {
                 child: TextButton(onPressed: () => _clickRow(i, l.startMs), child: Text(l.startMs == null ? '--:--.--' : fmtTs(l.startMs!))),
               ),
               Expanded(
-                child: TextField(
+                child: SuggestField(
+                  app: app,
                   controller: _c,
                   focusNode: _f,
+                  excludeLine: i,
                   onTap: () {
                     if (!HardwareKeyboard.instance.isControlPressed && !HardwareKeyboard.instance.isShiftPressed) app.select(i);
                   },
                   onChanged: (v) => app.setLineText(i, v),
-                  onTapOutside: (_) => _f.unfocus(),
                   style: l.isBg ? const TextStyle(fontStyle: FontStyle.italic) : null,
                   decoration: InputDecoration(hintText: l.isBg ? '(background)' : '♪', fillColor: Colors.transparent, isDense: true),
                 ),
@@ -149,7 +157,7 @@ class _LineRowState extends State<_LineRow> {
               ),
             ]),
           ),
-        );
+        ));
       },
     );
   }

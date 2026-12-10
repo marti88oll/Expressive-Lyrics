@@ -111,20 +111,52 @@ fn parse_body(text: &str, line_start: u32) -> (String, Vec<LyricWord>) {
     (plain, words)
 }
 
-/// `v1:`, `v2:` ... or Walaoke `F:` / `M:` / `D:` directly after the timestamps.
-fn split_voice(s: &str) -> (Option<String>, &str) {
-    if s.starts_with('v') {
-        let n = s[1..].bytes().take_while(|c| c.is_ascii_digit()).count();
-        if n > 0 && s[1 + n..].starts_with(':') {
-            return (Some(s[..1 + n].to_string()), &s[2 + n..]);
+/// Singer tag at the start of `s`: `v1:`, `V2:`, `[v1]`, `(v2)`, `v1 -`... or Walaoke `F:` / `M:` / `D:`.
+/// Returns the normalised tag ("v1") and the rest of the text.
+pub fn strip_voice(s: &str) -> Option<(String, &str)> {
+    let t = s.trim_start();
+    let (open, body) = match t.chars().next()? {
+        '[' | '(' => (true, &t[1..]),
+        _ => (false, t),
+    };
+    let first = body.chars().next()?;
+    let (name, after) = if first == 'v' || first == 'V' {
+        let n = body[1..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        if n == 0 {
+            return None;
         }
+        (format!("v{}", &body[1..1 + n]), &body[1 + n..])
+    } else if matches!(first, 'F' | 'M' | 'D') {
+        (first.to_string(), &body[1..])
+    } else {
+        return None;
+    };
+    let after = after.trim_start_matches(' ');
+    if open {
+        let after = after.strip_prefix(']').or_else(|| after.strip_prefix(')'))?;
+        let after = after.trim_start_matches(' ');
+        Some((name, after.strip_prefix(':').unwrap_or(after)))
+    } else {
+        Some((name, after.strip_prefix(':')?))
     }
-    if let Some(c) = s.chars().next() {
-        if matches!(c, 'F' | 'M' | 'D') && s[1..].starts_with(':') {
-            return (Some(c.to_string()), &s[2..]);
+}
+
+/// Some files carry the singer as the first *word* (`<..>v1: <..>When`) with its own timing: drop that
+/// word and keep the tag as the line's voice.
+fn voice_from_words(line: &mut LyricLine) {
+    if line.voice.is_some() || line.words.is_empty() {
+        return;
+    }
+    if let Some((v, rest)) = strip_voice(&line.words[0].text) {
+        let rest = rest.to_string();
+        line.voice = Some(v);
+        if rest.trim().is_empty() {
+            line.words.remove(0);
+        } else {
+            line.words[0].text = rest.trim_start().to_string();
         }
+        line.text = line.words.iter().map(|w| w.text.as_str()).collect::<String>().trim().to_string();
     }
-    (None, s)
 }
 
 pub fn parse_lrc(input: &str) -> Lyrics {
@@ -163,14 +195,23 @@ pub fn parse_lrc(input: &str) -> Lyrics {
                 }
             }
             if !rest.is_empty() {
-                out.lines.push(LyricLine { start_ms: None, text: rest.to_string(), ..Default::default() });
+                let (voice, body) = match strip_voice(rest) {
+                    Some((v, r)) => (Some(v), r.trim().to_string()),
+                    None => (None, rest.to_string()),
+                };
+                out.lines.push(LyricLine { start_ms: None, text: body, voice, ..Default::default() });
             }
             continue;
         }
-        let (voice, body) = split_voice(rest);
+        let (voice, body) = match strip_voice(rest) {
+            Some((v, r)) => (Some(v), r),
+            None => (None, rest),
+        };
         for &t in &stamps {
             let (text, words) = parse_body(body, t);
-            out.lines.push(LyricLine { start_ms: Some(t), text, words, voice: voice.clone(), is_bg: false });
+            let mut line = LyricLine { start_ms: Some(t), text, words, voice: voice.clone(), is_bg: false };
+            voice_from_words(&mut line);
+            out.lines.push(line);
         }
     }
     out
@@ -183,8 +224,15 @@ fn ts(ms: u32, p: TimePrecision) -> String {
     }
 }
 
-fn spaced(t: &str) -> String {
-    format!("{} ", t.trim_end())
+/// Words are separated by the whitespace kept at the end of their text. A word without trailing
+/// whitespace that is followed by another word is a syllable of the same word ("tur<..>moil"), so
+/// no space is added after it.
+fn spaced(t: &str, glued: bool) -> String {
+    if glued {
+        t.to_string()
+    } else {
+        format!("{} ", t.trim_end())
+    }
 }
 
 fn words_body(line: &LyricLine, st: &LrcStyle) -> String {
@@ -206,7 +254,8 @@ fn words_body(line: &LyricLine, st: &LrcStyle) -> String {
                 } else if paired && line.is_bg {
                     s.push_str(&format!("<{}>", ts(w.start_ms, p)));
                 }
-                s.push_str(&format!("<{}>{}", ts(w.start_ms, p), spaced(&w.text)));
+                let glued = i + 1 < n && !w.text.ends_with(char::is_whitespace);
+                s.push_str(&format!("<{}>{}", ts(w.start_ms, p), spaced(&w.text, glued)));
                 if i + 1 == n {
                     if let Some(e) = w.end_ms {
                         s.push_str(&format!("<{}>", ts(e, p)));
@@ -374,6 +423,63 @@ mod tests {
         assert_eq!(l.lines[1].voice.as_deref(), Some("D"));
         assert!(l.lines[2].is_bg);
         assert_eq!(l.meta.len(), 1);
+    }
+
+    #[test]
+    fn glued_syllables_round_trip() {
+        let src = "[03:57.430]<03:57.430>We <03:57.605>all <03:57.949>know <03:58.294>how <03:58.639>you <03:59.244>love <03:59.760>your <04:00.191>tur<04:00.708>moil;\n[01:04.552]<01:04.552>Call <01:04.914>9<01:05.242>1<01:05.492>1 <01:05.793>now!\n";
+        let l = parse_lrc(src);
+        assert_eq!(l.lines[0].words[7].text, "tur");
+        assert_eq!(l.lines[0].words[8].text, "moil;");
+        assert_eq!(l.lines[0].text, "We all know how you love your turmoil;");
+        assert_eq!(l.lines[1].words.len(), 5);
+        let ms = LrcStyle { precision: TimePrecision::Milliseconds, ..LrcStyle::default() };
+        assert_eq!(export_lrc_with(&l, LrcFormat::Enhanced, &ms), src);
+        // end-tag styles must keep the syllables glued and still put a space after whole words
+        let out = export_lrc_with(&l, LrcFormat::Enhanced, &LrcStyle { word_tags: WordTagStyle::StartEnd, precision: TimePrecision::Milliseconds, ..LrcStyle::default() });
+        assert!(out.contains("<04:00.191>tur<04:00.708>moil; "), "{out}");
+        assert!(out.contains("<01:04.914>9<01:05.242>1<01:05.492>1 <01:05.793>now! "), "{out}");
+    }
+
+    #[test]
+    fn voice_as_first_word_is_removed_and_applied() {
+        let src = "[02:03.420]<02:03.420>v1: <02:03.420><02:03.420>When <02:03.580><02:03.580>I <02:03.680><02:03.680>touch <02:03.880><02:03.880>mic, <02:04.100><02:04.100>I <02:04.220><02:04.220>see <02:04.410><02:04.410>the <02:04.520><02:04.520>man <02:04.660><02:04.660>scatta \n[02:05.000]<02:05.000>v2: <02:05.000><02:05.000>Scatta <02:05.530><02:05.530>as <02:05.640><02:05.640>if <02:05.770><02:05.770>I <02:05.870><02:05.870>had <02:05.970><02:05.970>a <02:06.070><02:06.070>clutch <02:06.290><02:06.290>on <02:06.390><02:06.390>a <02:06.500><02:06.500>Magnum \n[02:06.870]";
+        let l = parse_lrc(src);
+        assert_eq!(l.lines.len(), 3);
+        assert_eq!(l.lines[0].voice.as_deref(), Some("v1"));
+        assert_eq!(l.lines[0].text, "When I touch mic, I see the man scatta");
+        assert_eq!(l.lines[0].words[0].text, "When ");
+        assert_eq!(l.lines[0].words[0].start_ms, 123_420);
+        assert_eq!(l.lines[0].words.len(), 9);
+        assert_eq!(l.lines[1].voice.as_deref(), Some("v2"));
+        assert_eq!(l.lines[1].words[0].text, "Scatta ");
+        assert_eq!(l.lines[2].text, "");
+    }
+
+    #[test]
+    fn voice_variants() {
+        let cases = [
+            ("[00:01.00]v1: Hello world", "v1", "Hello world"),
+            ("[00:01.00]V2: Hello world", "v2", "Hello world"),
+            ("[00:01.00][v1] Hello world", "v1", "Hello world"),
+            ("[00:01.00](v2) Hello world", "v2", "Hello world"),
+            ("[00:01.00]v1 : Hello world", "v1", "Hello world"),
+            ("[00:01.00]<00:01.00>v1:<00:01.20>Hello <00:01.50>world", "v1", "Hello world"),
+            ("[00:01.00]<00:01.00>v1: Hello <00:01.50>world", "v1", "Hello world"),
+            ("[00:01.00]<00:01.00>[v2] <00:01.20>Hello <00:01.50>world", "v2", "Hello world"),
+            ("v1: Hello world", "v1", "Hello world"),
+            ("[v2] Hello world", "v2", "Hello world"),
+        ];
+        for (src, v, text) in cases {
+            let l = parse_lrc(src);
+            assert_eq!(l.lines.len(), 1, "{src}");
+            assert_eq!(l.lines[0].voice.as_deref(), Some(v), "{src}");
+            assert_eq!(l.lines[0].text, text, "{src}");
+            assert!(l.lines[0].words.iter().all(|w| !w.text.contains(':')), "{src}");
+        }
+        // ordinary lyrics that merely start with the letter v are untouched
+        assert_eq!(parse_lrc("[00:01.00]very good").lines[0].voice, None);
+        assert_eq!(parse_lrc("[00:01.00]v: nope").lines[0].voice, None);
     }
 
     #[test]

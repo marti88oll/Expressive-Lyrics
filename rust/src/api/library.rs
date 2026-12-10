@@ -47,6 +47,10 @@ pub struct ExportRequest {
     pub write_sidecar: bool,
     pub sidecar_format: LrcFormat,
     pub style: LrcStyle,
+    /// Write ID3v2.3 (best Windows Explorer / mp3tag compatibility) instead of 2.4.
+    pub legacy_id3: bool,
+    /// Re-write the embedded cover art on every save so Explorer refreshes the thumbnail.
+    pub refresh_cover: bool,
     /// Folder for the `.lrc`; `None` = next to the audio file.
     pub sidecar_dir: Option<String>,
 }
@@ -54,6 +58,7 @@ pub struct ExportRequest {
 pub struct ExportReport {
     pub embedded: bool,
     pub sidecar_path: Option<String>,
+    pub cover_refreshed: bool,
     pub warnings: Vec<String>,
 }
 
@@ -67,18 +72,21 @@ fn degrade_warning(l: &Lyrics, fmt: LrcFormat, target: &str) -> Option<String> {
 
 pub fn export_lyrics(req: ExportRequest) -> Result<ExportReport, String> {
     let audio = Path::new(&req.audio_path);
-    let mut report = ExportReport { embedded: false, sidecar_path: None, warnings: vec![] };
+    let mut report = ExportReport { embedded: false, sidecar_path: None, cover_refreshed: false, warnings: vec![] };
     if req.embed_lyrics {
         report.warnings.extend(degrade_warning(&req.lyrics, req.embed_format, "Embedded tag"));
     }
     if req.write_sidecar {
         report.warnings.extend(degrade_warning(&req.lyrics, req.sidecar_format, ".lrc file"));
     }
-    if req.embed_lyrics || req.write_metadata {
+    let cover_only = !req.embed_lyrics && !req.write_metadata && req.refresh_cover && tags::has_pictures(audio);
+    if req.embed_lyrics || req.write_metadata || cover_only {
         let text = req.embed_lyrics.then(|| lrc::export_lrc_with(&req.lyrics, req.embed_format, &req.style));
         let meta = req.write_metadata.then_some(&req.tags);
-        tags::write_tags(audio, meta, text.as_deref()).map_err(|e| e.to_string())?;
+        let opts = tags::WriteOpts { id3v23: req.legacy_id3, refresh_cover: req.refresh_cover };
+        tags::write_tags(audio, meta, text.as_deref(), opts).map_err(|e| e.to_string())?;
         report.embedded = req.embed_lyrics;
+        report.cover_refreshed = req.refresh_cover;
     }
     if req.write_sidecar {
         let mut dest = tags::sidecar_path(audio);

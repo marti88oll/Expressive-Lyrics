@@ -77,7 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -763191700;
+  int get rustContentHash => -1266829320;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -143,6 +143,12 @@ abstract class RustLibApi extends BaseApi {
   void crateApiPlayerPlayerSetSpeed({required double speed});
 
   Future<void> crateApiPlayerPlayerUnload();
+
+  Float32List crateApiPlayerPlayerWaveformWindow({
+    required double startMs,
+    required double endMs,
+    required int buckets,
+  });
 
   Future<TrackInfo> crateApiLibraryReadTrackInfo({required String path});
 
@@ -697,6 +703,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "player_unload", argNames: []);
 
   @override
+  Float32List crateApiPlayerPlayerWaveformWindow({
+    required double startMs,
+    required double endMs,
+    required int buckets,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_f_64(startMs, serializer);
+          sse_encode_f_64(endMs, serializer);
+          sse_encode_u_32(buckets, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_f_32_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiPlayerPlayerWaveformWindowConstMeta,
+        argValues: [startMs, endMs, buckets],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPlayerPlayerWaveformWindowConstMeta =>
+      const TaskConstMeta(
+        debugName: "player_waveform_window",
+        argNames: ["startMs", "endMs", "buckets"],
+      );
+
+  @override
   Future<TrackInfo> crateApiLibraryReadTrackInfo({required String path}) {
     return handler.executeNormal(
       NormalTask(
@@ -706,7 +744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -734,7 +772,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 24,
             port: port_,
           );
         },
@@ -812,12 +850,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExportReport dco_decode_export_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return ExportReport(
       embedded: dco_decode_bool(arr[0]),
       sidecarPath: dco_decode_opt_String(arr[1]),
-      warnings: dco_decode_list_String(arr[2]),
+      coverRefreshed: dco_decode_bool(arr[2]),
+      warnings: dco_decode_list_String(arr[3]),
     );
   }
 
@@ -825,8 +864,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExportRequest dco_decode_export_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return ExportRequest(
       audioPath: dco_decode_String(arr[0]),
       lyrics: dco_decode_lyrics(arr[1]),
@@ -837,7 +876,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writeSidecar: dco_decode_bool(arr[6]),
       sidecarFormat: dco_decode_lrc_format(arr[7]),
       style: dco_decode_lrc_style(arr[8]),
-      sidecarDir: dco_decode_opt_String(arr[9]),
+      legacyId3: dco_decode_bool(arr[9]),
+      refreshCover: dco_decode_bool(arr[10]),
+      sidecarDir: dco_decode_opt_String(arr[11]),
     );
   }
 
@@ -1013,11 +1054,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PeakLevel dco_decode_peak_level(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return PeakLevel(
       samplesPerPeak: dco_decode_u_32(arr[0]),
       data: dco_decode_list_prim_f_32_strict(arr[1]),
+      bands: dco_decode_list_prim_f_32_strict(arr[2]),
     );
   }
 
@@ -1161,10 +1203,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_embedded = sse_decode_bool(deserializer);
     var var_sidecarPath = sse_decode_opt_String(deserializer);
+    var var_coverRefreshed = sse_decode_bool(deserializer);
     var var_warnings = sse_decode_list_String(deserializer);
     return ExportReport(
       embedded: var_embedded,
       sidecarPath: var_sidecarPath,
+      coverRefreshed: var_coverRefreshed,
       warnings: var_warnings,
     );
   }
@@ -1181,6 +1225,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_writeSidecar = sse_decode_bool(deserializer);
     var var_sidecarFormat = sse_decode_lrc_format(deserializer);
     var var_style = sse_decode_lrc_style(deserializer);
+    var var_legacyId3 = sse_decode_bool(deserializer);
+    var var_refreshCover = sse_decode_bool(deserializer);
     var var_sidecarDir = sse_decode_opt_String(deserializer);
     return ExportRequest(
       audioPath: var_audioPath,
@@ -1192,6 +1238,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       writeSidecar: var_writeSidecar,
       sidecarFormat: var_sidecarFormat,
       style: var_style,
+      legacyId3: var_legacyId3,
+      refreshCover: var_refreshCover,
       sidecarDir: var_sidecarDir,
     );
   }
@@ -1406,7 +1454,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_samplesPerPeak = sse_decode_u_32(deserializer);
     var var_data = sse_decode_list_prim_f_32_strict(deserializer);
-    return PeakLevel(samplesPerPeak: var_samplesPerPeak, data: var_data);
+    var var_bands = sse_decode_list_prim_f_32_strict(deserializer);
+    return PeakLevel(
+      samplesPerPeak: var_samplesPerPeak,
+      data: var_data,
+      bands: var_bands,
+    );
   }
 
   @protected
@@ -1548,6 +1601,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.embedded, serializer);
     sse_encode_opt_String(self.sidecarPath, serializer);
+    sse_encode_bool(self.coverRefreshed, serializer);
     sse_encode_list_String(self.warnings, serializer);
   }
 
@@ -1563,6 +1617,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.writeSidecar, serializer);
     sse_encode_lrc_format(self.sidecarFormat, serializer);
     sse_encode_lrc_style(self.style, serializer);
+    sse_encode_bool(self.legacyId3, serializer);
+    sse_encode_bool(self.refreshCover, serializer);
     sse_encode_opt_String(self.sidecarDir, serializer);
   }
 
@@ -1755,6 +1811,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.samplesPerPeak, serializer);
     sse_encode_list_prim_f_32_strict(self.data, serializer);
+    sse_encode_list_prim_f_32_strict(self.bands, serializer);
   }
 
   @protected

@@ -27,13 +27,16 @@ Future<void> showLineMenu(BuildContext context, AppState app, Offset g, int line
   }
   final v = await _show(context, g, [
     mi('play', Icons.play_arrow, 'Play from here'),
-    if (l.startMs != null && !l.isBg) mi('loop', Icons.repeat, 'Loop this line'),
+    if (l.startMs != null) mi('loop', Icons.repeat, 'Loop this line'),
     mi('edit', Icons.edit_outlined, word >= 0 ? 'Edit word text…' : 'Edit line text…'),
     mi('stamp', Icons.place_outlined, 'Set start to playhead'),
     if (app.showWordEnds && word >= 0) mi('setEnd', Icons.last_page, 'Set word end to playhead'),
     if (app.showWordEnds && word >= 0 && l.words[word].endMs != null) mi('clearEnd', Icons.clear, 'Clear word end'),
     const PopupMenuDivider(),
     mi('words', hasWords ? Icons.timer_off_outlined : Icons.timer_outlined, hasWords ? 'Remove word timing' : 'Enable word timing'),
+    if (word >= 0) mi('splitWord', Icons.content_cut, 'Split word…'),
+    if (word >= 0 && app.wordGluedToNext(line, word)) mi('unglue', Icons.space_bar, 'Separate from next word (add space)'),
+    if (word >= 0 && word + 1 < l.words.length && !app.wordGluedToNext(line, word)) mi('glue', Icons.link, 'Join with next word (remove space)'),
     if (app.singersEnabled && !l.isBg && l.voice != 'v1') mi('v1', Icons.person_outline, 'Singer: v1'),
     if (app.singersEnabled && !l.isBg && l.voice != 'v2') mi('v2', Icons.people_outline, 'Singer: v2'),
     if (app.singersEnabled && !l.isBg && l.voice != null) mi('voiceNone', Icons.person_off_outlined, 'Remove singer tag'),
@@ -80,6 +83,12 @@ Future<void> showLineMenu(BuildContext context, AppState app, Offset g, int line
       } else {
         await app.enableWords(line);
       }
+    case 'splitWord':
+      await showSplitWordDialog(context, app, line, word);
+    case 'glue':
+      app.setGlue(line, word, true);
+    case 'unglue':
+      app.setGlue(line, word, false);
     case 'v1':
       app.setVoice(line, 'v1');
     case 'v2':

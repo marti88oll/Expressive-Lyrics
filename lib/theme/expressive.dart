@@ -14,8 +14,20 @@ class Ex {
   static const accent = Color(0xFFFFC857);
   static const font = 'GoogleSans';
 
-  static ThemeData theme(Brightness b) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b);
+  static ThemeData theme(Brightness b, {bool oled = false}) {
+    var scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b);
+    if (oled) {
+      // pure black surfaces for OLED screens
+      scheme = scheme.copyWith(
+        surface: Colors.black,
+        surfaceDim: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: const Color(0xFF080809),
+        surfaceContainer: const Color(0xFF0F0F11),
+        surfaceContainerHigh: const Color(0xFF161618),
+        surfaceContainerHighest: const Color(0xFF1D1D20),
+      );
+    }
     final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: font);
     final t = base.textTheme;
     return base.copyWith(

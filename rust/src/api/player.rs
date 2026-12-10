@@ -215,3 +215,14 @@ pub fn player_position_ms() -> u32 {
 pub fn player_is_playing() -> bool {
     with_player(|s| s.playing).unwrap_or(false)
 }
+
+/// Zoomed-in waveform data from the loaded audio: `[mode, sample_rate, ...]` (see `peaks::waveform_window`).
+#[flutter_rust_bridge::frb(sync)]
+pub fn player_waveform_window(start_ms: f64, end_ms: f64, buckets: u32) -> Vec<f32> {
+    // Clone the Arc and release the player lock BEFORE the heavy loop, otherwise the audio callback
+    // (which only try_locks) would output silence while the UI scans samples.
+    match with_player(|s| s.audio.clone()) {
+        Some(audio) => crate::peaks::waveform_window(&audio, start_ms, end_ms, buckets),
+        None => Vec::new(),
+    }
+}

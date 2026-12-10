@@ -12,6 +12,9 @@ pub struct PeakLevel {
     pub samples_per_peak: u32,
     /// Interleaved (min, max) pairs in -1.0..=1.0.
     pub data: Vec<f32>,
+    /// Three values per peak (bass, mid, treble), each in 0.0..=1.0 with the strongest band = 1.
+    /// They drive the RGB waveform: bass -> red, mid -> green, treble -> blue.
+    pub bands: Vec<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -21,42 +24,144 @@ pub struct Waveform {
     pub levels: Vec<PeakLevel>,
 }
 
+/// Relative weights that compensate the natural spectral tilt of music (bass carries far more energy).
+const BAND_WEIGHTS: [f32; 3] = [1.0, 1.8, 3.5];
+
 pub fn compute_peaks(a: &DecodedAudio) -> Waveform {
+    let sr = a.sample_rate.max(1) as f32;
+    let lp = |fc: f32| 1.0 - (-2.0 * std::f32::consts::PI * fc / sr).exp();
+    let hp = |fc: f32| (-2.0 * std::f32::consts::PI * fc / sr).exp();
+    // bass: 2-pole low-pass 150 Hz | mid: 2-pole high-pass 300 Hz then 2-pole low-pass 2.5 kHz | treble: 2-pole high-pass 3.5 kHz
+    let (k_lo, k_hp_m, k_lp_m, k_hp_h) = (lp(150.0), hp(300.0), lp(2500.0), hp(3500.0));
+    let (mut lo1, mut lo2) = (0.0f32, 0.0f32);
+    let (mut mh1, mut mh2, mut mh1x, mut mh2x, mut ml1, mut ml2) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let (mut hh1, mut hh2, mut hh1x, mut hh2x) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+
     let mut base: Vec<f32> = Vec::with_capacity(a.frames() / BASE_SPP * 2 + 2);
+    let mut bands: Vec<f32> = Vec::with_capacity(a.frames() / BASE_SPP * 3 + 3);
     for chunk in a.samples.chunks(BASE_SPP * 2) {
         let (mut mn, mut mx) = (f32::MAX, f32::MIN);
+        let (mut e_lo, mut e_mid, mut e_hi) = (0.0f32, 0.0f32, 0.0f32);
         for f in chunk.chunks_exact(2) {
             let v = (f[0] + f[1]) * 0.5;
             mn = mn.min(v);
             mx = mx.max(v);
+            // bass
+            lo1 += k_lo * (v - lo1);
+            lo2 += k_lo * (lo1 - lo2);
+            // mid
+            let y1 = k_hp_m * (mh1 + v - mh1x);
+            mh1x = v;
+            mh1 = y1;
+            let y2 = k_hp_m * (mh2 + y1 - mh2x);
+            mh2x = y1;
+            mh2 = y2;
+            ml1 += k_lp_m * (y2 - ml1);
+            ml2 += k_lp_m * (ml1 - ml2);
+            // treble
+            let z1 = k_hp_h * (hh1 + v - hh1x);
+            hh1x = v;
+            hh1 = z1;
+            let z2 = k_hp_h * (hh2 + z1 - hh2x);
+            hh2x = z1;
+            hh2 = z2;
+            e_lo += lo2.abs();
+            e_mid += ml2.abs();
+            e_hi += hh2.abs();
         }
         if mn <= mx {
             base.push(mn);
             base.push(mx);
+            let n = (chunk.len() / 2).max(1) as f32;
+            let e = [e_lo / n * BAND_WEIGHTS[0], e_mid / n * BAND_WEIGHTS[1], e_hi / n * BAND_WEIGHTS[2]];
+            let m = e.iter().cloned().fold(0.0f32, f32::max);
+            if m > 1e-6 {
+                bands.extend(e.iter().map(|x| (x / m).clamp(0.0, 1.0)));
+            } else {
+                bands.extend([1.0, 0.0, 0.0]);
+            }
         }
     }
-    let mut levels = vec![PeakLevel { samples_per_peak: BASE_SPP as u32, data: base }];
+    let mut levels = vec![PeakLevel { samples_per_peak: BASE_SPP as u32, data: base, bands }];
     for i in 1..LEVELS {
         let prev = &levels[i - 1];
         let mut data = Vec::with_capacity(prev.data.len() / 4 + 2);
-        for c in prev.data.chunks(8) {
+        let mut bd = Vec::with_capacity(prev.bands.len() / 4 + 3);
+        for (c, bc) in prev.data.chunks(8).zip(prev.bands.chunks(12)) {
             let (mut mn, mut mx) = (f32::MAX, f32::MIN);
-            for p in c.chunks_exact(2) {
+            let (mut wsum, mut acc) = (0.0f32, [0.0f32; 3]);
+            for (p, t) in c.chunks_exact(2).zip(bc.chunks_exact(3)) {
                 mn = mn.min(p[0]);
                 mx = mx.max(p[1]);
+                let w = (p[1] - p[0]).max(1e-4);
+                wsum += w;
+                for k in 0..3 {
+                    acc[k] += w * t[k];
+                }
             }
             if mn <= mx {
                 data.push(mn);
                 data.push(mx);
+                if wsum > 0.0 {
+                    let m = acc.iter().cloned().fold(0.0f32, f32::max).max(1e-6);
+                    bd.extend(acc.iter().map(|x| x / m));
+                } else {
+                    bd.extend([1.0, 0.0, 0.0]);
+                }
             }
         }
         let spp = prev.samples_per_peak * 4;
-        levels.push(PeakLevel { samples_per_peak: spp, data });
+        levels.push(PeakLevel { samples_per_peak: spp, data, bands: bd });
     }
     Waveform { sample_rate: a.sample_rate, duration_ms: a.duration_ms(), levels }
 }
 
-const MAGIC: &[u8; 4] = b"LPK1";
+/// Sample-accurate view of [start_ms, end_ms) for the zoomed-in waveform (raw samples up to 4 per pixel).
+/// Returns `[mode, sample_rate, ...]`: mode 1 = raw mono samples starting at
+/// `floor(start_ms * sample_rate / 1000)`; mode 0 = `buckets` (min, max) pairs.
+pub fn waveform_window(a: &DecodedAudio, start_ms: f64, end_ms: f64, buckets: u32) -> Vec<f32> {
+    let sr = a.sample_rate as f64;
+    let frames = a.frames() as i64;
+    let i0 = (start_ms * sr / 1000.0).floor() as i64;
+    let i1 = (end_ms * sr / 1000.0).ceil() as i64;
+    let n = (i1 - i0).max(0);
+    let b = buckets.max(1) as i64;
+    let mut out = vec![0.0f32, a.sample_rate as f32];
+    if n == 0 {
+        return out;
+    }
+    let mono = |i: i64| -> f32 {
+        if i < 0 || i >= frames {
+            0.0
+        } else {
+            (a.samples[i as usize * 2] + a.samples[i as usize * 2 + 1]) * 0.5
+        }
+    };
+    if n as f64 <= b as f64 * 4.0 {
+        out[0] = 1.0;
+        out.reserve(n as usize);
+        for i in i0..i1 {
+            out.push(mono(i));
+        }
+    } else {
+        out.reserve(b as usize * 2);
+        for k in 0..b {
+            let s = i0 + n * k / b;
+            let e = (i0 + n * (k + 1) / b).max(s + 1);
+            let (mut mn, mut mx) = (f32::MAX, f32::MIN);
+            for i in s..e {
+                let v = mono(i);
+                mn = mn.min(v);
+                mx = mx.max(v);
+            }
+            out.push(mn);
+            out.push(mx);
+        }
+    }
+    out
+}
+
+const MAGIC: &[u8; 4] = b"LPK3";
 
 pub fn to_bytes(w: &Waveform) -> Vec<u8> {
     let mut b = Vec::new();
@@ -68,6 +173,9 @@ pub fn to_bytes(w: &Waveform) -> Vec<u8> {
         b.extend_from_slice(&l.samples_per_peak.to_le_bytes());
         b.extend_from_slice(&(l.data.len() as u32).to_le_bytes());
         for v in &l.data {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        for v in &l.bands {
             b.extend_from_slice(&v.to_le_bytes());
         }
     }
@@ -98,7 +206,11 @@ pub fn from_bytes(b: &[u8]) -> Option<Waveform> {
         let bytes = b.get(p..p.checked_add(len.checked_mul(4)?)?)?;
         let data = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
         p += len * 4;
-        levels.push(PeakLevel { samples_per_peak: spp, data });
+        let tn = len / 2 * 3;
+        let tbytes = b.get(p..p.checked_add(tn.checked_mul(4)?)?)?;
+        let bands = tbytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        p += tn * 4;
+        levels.push(PeakLevel { samples_per_peak: spp, data, bands });
     }
     Some(Waveform { sample_rate, duration_ms, levels })
 }
@@ -148,5 +260,49 @@ mod tests {
         assert_eq!(from_bytes(&to_bytes(&w)), Some(w.clone()));
         assert_eq!(from_bytes(&[1, 2, 3]), None);
         assert_eq!(from_bytes(&to_bytes(&w)[..20]), None);
+        for l in &w.levels {
+            assert_eq!(l.bands.len(), l.data.len() / 2 * 3);
+        }
+    }
+
+    fn bands_of(freq: f32) -> [f32; 3] {
+        let sr = 44_100u32;
+        let samples: Vec<f32> = (0..sr as usize * 2).flat_map(|i| { let v = (2.0 * std::f32::consts::PI * freq * i as f32 / sr as f32).sin() * 0.6; [v, v] }).collect();
+        let w = compute_peaks(&DecodedAudio { sample_rate: sr, samples });
+        let b = &w.levels[0].bands;
+        let n = b.len() / 3;
+        let mut acc = [0.0f32; 3];
+        for i in n / 4..n * 3 / 4 {
+            for k in 0..3 {
+                acc[k] += b[i * 3 + k];
+            }
+        }
+        let d = (n / 2) as f32;
+        [acc[0] / d, acc[1] / d, acc[2] / d]
+    }
+
+    #[test]
+    fn bands_follow_frequency() {
+        let low = bands_of(60.0);
+        assert!(low[0] > 0.99 && low[1] < 0.35 && low[2] < 0.1, "bass should be red: {low:?}");
+        let mid = bands_of(1000.0);
+        assert!(mid[1] > 0.99 && mid[0] < 0.2 && mid[2] < 0.5, "mid should be green: {mid:?}");
+        let high = bands_of(9000.0);
+        assert!(high[2] > 0.99 && high[0] < 0.1 && high[1] < 0.3, "treble should be blue: {high:?}");
+    }
+
+    #[test]
+    fn window_raw_and_minmax() {
+        let samples: Vec<f32> = (0..44_100).flat_map(|i| { let v = ((i as f32) / 50.0).sin(); [v, v] }).collect();
+        let a = DecodedAudio { sample_rate: 44_100, samples };
+        let raw = waveform_window(&a, 100.0, 102.0, 200); // ~88 samples <= 300
+        assert_eq!(raw[0], 1.0);
+        assert_eq!(raw[1], 44_100.0);
+        assert_eq!(raw.len(), 2 + (102.0f64 * 44.1).ceil() as usize - (100.0f64 * 44.1).floor() as usize);
+        let mm = waveform_window(&a, 0.0, 500.0, 100);
+        assert_eq!(mm[0], 0.0);
+        assert_eq!(mm.len(), 2 + 200);
+        assert!(mm[2..].chunks(2).all(|p| p[0] <= p[1]));
+        assert_eq!(waveform_window(&a, 0.0, 0.0, 10).len(), 2);
     }
 }

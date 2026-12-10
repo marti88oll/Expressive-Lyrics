@@ -32,17 +32,22 @@ bool lyricsHasWordTiming({required Lyrics lyrics}) =>
 class ExportReport {
   final bool embedded;
   final String? sidecarPath;
+  final bool coverRefreshed;
   final List<String> warnings;
 
   const ExportReport({
     required this.embedded,
     this.sidecarPath,
+    required this.coverRefreshed,
     required this.warnings,
   });
 
   @override
   int get hashCode =>
-      embedded.hashCode ^ sidecarPath.hashCode ^ warnings.hashCode;
+      embedded.hashCode ^
+      sidecarPath.hashCode ^
+      coverRefreshed.hashCode ^
+      warnings.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -51,6 +56,7 @@ class ExportReport {
           runtimeType == other.runtimeType &&
           embedded == other.embedded &&
           sidecarPath == other.sidecarPath &&
+          coverRefreshed == other.coverRefreshed &&
           warnings == other.warnings;
 }
 
@@ -65,6 +71,12 @@ class ExportRequest {
   final LrcFormat sidecarFormat;
   final LrcStyle style;
 
+  /// Write ID3v2.3 (best Windows Explorer / mp3tag compatibility) instead of 2.4.
+  final bool legacyId3;
+
+  /// Re-write the embedded cover art on every save so Explorer refreshes the thumbnail.
+  final bool refreshCover;
+
   /// Folder for the `.lrc`; `None` = next to the audio file.
   final String? sidecarDir;
 
@@ -78,6 +90,8 @@ class ExportRequest {
     required this.writeSidecar,
     required this.sidecarFormat,
     required this.style,
+    required this.legacyId3,
+    required this.refreshCover,
     this.sidecarDir,
   });
 
@@ -92,6 +106,8 @@ class ExportRequest {
       writeSidecar.hashCode ^
       sidecarFormat.hashCode ^
       style.hashCode ^
+      legacyId3.hashCode ^
+      refreshCover.hashCode ^
       sidecarDir.hashCode;
 
   @override
@@ -108,6 +124,8 @@ class ExportRequest {
           writeSidecar == other.writeSidecar &&
           sidecarFormat == other.sidecarFormat &&
           style == other.style &&
+          legacyId3 == other.legacyId3 &&
+          refreshCover == other.refreshCover &&
           sidecarDir == other.sidecarDir;
 }
 

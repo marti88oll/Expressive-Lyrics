@@ -68,7 +68,12 @@ class _General extends StatelessWidget {
       listenable: app,
       builder: (context, _) => ListView(padding: const EdgeInsets.all(24), children: [
         _section(context, 'Appearance', [
-          ExButtonGroup<ThemeMode>(items: const [(ThemeMode.system, 'System'), (ThemeMode.dark, 'Dark'), (ThemeMode.light, 'Light')], value: app.themeMode, onChanged: app.setThemeMode, compact: false),
+          ExButtonGroup<String>(
+            items: const [('system', 'System'), ('dark', 'Dark'), ('light', 'Light'), ('oled', 'OLED (black)')],
+            value: app.themeChoice,
+            onChanged: app.setThemeChoice,
+            compact: false,
+          ),
         ]),
         _section(context, 'Editing', [
           SwitchListTile(
@@ -77,6 +82,34 @@ class _General extends StatelessWidget {
             subtitle: const Text('Keeps the lyrics in time order while you edit. The "Sort by time" button is hidden while this is on.'),
             value: app.autoSort,
             onChanged: app.setAutoSort,
+          ),
+        ]),
+        _section(context, 'Waveform', [
+          ExButtonGroup<bool>(items: const [(false, 'Single colour'), (true, 'RGB (by frequency)')], value: app.rgbWave, onChanged: app.setRgbWave, compact: false),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Detailed waveform when zoomed in'),
+            subtitle: const Text('Fades from bars into a real waveform line as you zoom in. Turn off for bars only (lighter on slow PCs).'),
+            value: app.detailedWave,
+            onChanged: app.setDetailedWave,
+          ),
+          const SizedBox(height: 6),
+          Text('RGB colours each slice by its sound: bass red, then yellow, green and cyan, to blue for treble. Handy to spot kicks and hi-hats. Also switchable from the palette button on the waveform.', style: Theme.of(context).textTheme.bodySmall),
+        ]),
+        _section(context, 'Saving', [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Refresh the cover art on every save'),
+            subtitle: const Text('Re-writes the embedded picture (JPEG/PNG detected from the data) and tells Windows Explorer the file changed, so the thumbnail shows instead of the player icon. Like pressing Save in Mp3tag.'),
+            value: app.refreshCover,
+            onChanged: app.setRefreshCover,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Write ID3v2.3 tags (MP3)'),
+            subtitle: const Text('The version Windows Explorer and Mp3tag use by default. Turn off for ID3v2.4.'),
+            value: app.id3v23,
+            onChanged: app.setId3v23,
           ),
         ]),
         _section(context, 'Playback', [
@@ -231,6 +264,7 @@ class _Shortcuts extends StatelessWidget {
       ('Click', 'Select a line or word'),
       ('Ctrl + click', 'Add / remove a line or word from the selection'),
       ('Shift + click', 'Select a range (from the last clicked item)'),
+      ('Alt + drag', 'Pick up a copy of the selected lines (or words) and drop it elsewhere; the timing between their words is kept'),
       ('Left-drag a block', 'Retime it (all selected items move together; right edge = word end, when enabled)'),
       ('Double-click a block', 'Rename it'),
       ('Right-click', 'Quick actions for a word, a line, a song or empty waveform'),

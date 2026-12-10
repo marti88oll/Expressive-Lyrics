@@ -4,6 +4,7 @@ import '../state/app_state.dart';
 import '../theme/expressive.dart';
 import 'dialogs.dart';
 import 'menus.dart';
+import 'suggest_field.dart';
 
 /// Edits whatever is selected on the waveform: text, exact start/end time, singer, nudges.
 /// With several items selected it offers the actions that apply to all of them.
@@ -130,7 +131,7 @@ class _SelectionBarState extends State<SelectionBar> {
             ),
             SizedBox(
               width: 240,
-              child: TextField(controller: _text, focusNode: _textFocus, onChanged: app.setSelectedText, onTapOutside: (_) => _textFocus.unfocus(), decoration: const InputDecoration(labelText: 'Text')),
+              child: SuggestField(app: app, controller: _text, focusNode: _textFocus, excludeLine: app.selLine, suggest: !isWord, onChanged: app.setSelectedText, decoration: const InputDecoration(labelText: 'Text')),
             ),
             _timeField(_time, _timeFocus, 'Start', (ms) {
               if (ms != null) app.setSelectedTime(ms);
@@ -146,6 +147,24 @@ class _SelectionBarState extends State<SelectionBar> {
                 final t = await promptText(context, 'Background vocal text', '');
                 if (t != null) app.addBgLine(app.selLine, t);
               }),
+            if (isWord)
+              ExButton(label: 'Split…', icon: Icons.content_cut, compact: true, tonal: false, onPressed: () => showSplitWordDialog(context, app, app.selLine, app.selWord)),
+            if (isWord && app.selWord + 1 < line.words.length)
+              ExButton(
+                label: app.wordGluedToNext(app.selLine, app.selWord) ? 'Separate' : 'Join',
+                icon: Icons.link,
+                compact: true,
+                tonal: false,
+                onPressed: () => app.setGlue(app.selLine, app.selWord, !app.wordGluedToNext(app.selLine, app.selWord)),
+              ),
+            if (!isWord)
+              ExButton(
+                label: line.words.isEmpty ? 'Word timing' : 'Remove words',
+                icon: Icons.timer_outlined,
+                compact: true,
+                tonal: false,
+                onPressed: () => line.words.isEmpty ? app.enableWords(app.selLine) : app.disableWords(app.selLine),
+              ),
             IconButton(tooltip: 'Play from here', onPressed: () => app.playFrom(app.selectedTime ?? app.pos.value), icon: const Icon(Icons.play_circle_outline)),
             IconButton(tooltip: 'Delete', onPressed: app.deleteSelected, icon: const Icon(Icons.delete_outline)),
             _moreMenu(),

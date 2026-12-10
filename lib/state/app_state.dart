@@ -124,6 +124,12 @@ class AppState extends ChangeNotifier {
   List<int> transients = [];
   double viewPps = 120; // set by the waveform so snapping tolerance follows the zoom
   bool autoSort = false;
+  bool rgbWave = false; // Rekordbox-style colour by frequency
+  bool detailedWave = true; // fade into a line / outline when zoomed in (off = bars only)
+  bool oled = false; // pure black theme
+  bool refreshCover = true; // re-write the embedded cover on every save
+  bool id3v23 = true; // write ID3v2.3 tags
+  double waveFraction = 0.55; // share of the editor height used by the waveform
   Map<String, dynamic> _songGrid = {};
   bool loading = false;
 
@@ -283,7 +289,7 @@ class AppState extends ChangeNotifier {
     dirty = false;
     notifyListeners();
     try {
-      final cache = '${(await getApplicationSupportDirectory()).path}/peaks';
+      final cache = '${(await dataDir()).path}${Platform.pathSeparator}peaks';
       final results = await Future.wait<Object>([
         playerLoad(path: t.path),
         getWaveform(path: t.path, cacheDir: cache),
@@ -389,7 +395,10 @@ class AppState extends ChangeNotifier {
     final s = lines[i].line.startMs;
     if (s == null) return;
     loopA = s;
-    loopB = nextStartAfter([for (final e in lines) e.line], s) ?? math.min(durationMs, s + 4000);
+    final l = lines[i].line;
+    loopB = l.isBg
+        ? (l.words.isNotEmpty ? wordEndMs(plainLines, i, l.words.length - 1) : s + 2000)
+        : (nextStartAfter([for (final e in lines) e.line], s) ?? math.min(durationMs, s + 4000));
     loopOn = true;
     _applyLoop();
     seek(s);
@@ -413,6 +422,11 @@ class AppState extends ChangeNotifier {
 
 
   void clearMessage() => message = null;
+
+  void toast(String m) {
+    message = m;
+    notifyListeners();
+  }
 
   /// Snaps a time: playhead / transient when within ~14 px, otherwise the BPM grid (when on).
   int snap(int ms) {
@@ -493,6 +507,47 @@ class AppState extends ChangeNotifier {
     _save();
     notifyListeners();
   }
+
+  void setRgbWave(bool v) {
+    rgbWave = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setDetailedWave(bool v) {
+    detailedWave = v;
+    _save();
+    notifyListeners();
+  }
+
+  /// 'system' | 'dark' | 'light' | 'oled'
+  String get themeChoice => oled ? 'oled' : themeMode.name;
+
+  void setThemeChoice(String c) {
+    oled = c == 'oled';
+    themeMode = oled ? ThemeMode.dark : ThemeMode.values.firstWhere((m) => m.name == c, orElse: () => ThemeMode.dark);
+    _save();
+    notifyListeners();
+  }
+
+  void setRefreshCover(bool v) {
+    refreshCover = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setId3v23(bool v) {
+    id3v23 = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setWaveFraction(double v) {
+    waveFraction = v.clamp(0.2, 0.85).toDouble();
+    notifyListeners();
+  }
+
+  void saveLayout() => _save();
 
   void setAutoSort(bool v) {
     autoSort = v;
@@ -919,6 +974,15 @@ class AppState extends ChangeNotifier {
 
   void deleteLine(int i) {
     if (i < 0 || i >= lines.length) return;
+    final id = lines[i].id;
+    _animateRemoval(lineIds: {id}, apply: () {
+      final idx = lines.indexWhere((e) => e.id == id);
+      if (idx >= 0) _deleteLineNow(idx);
+    });
+  }
+
+  void _deleteLineNow(int i) {
+    if (i < 0 || i >= lines.length) return;
     _push();
     lines.removeAt(i);
     selLine = selWord = -1;
@@ -926,6 +990,20 @@ class AppState extends ChangeNotifier {
   }
 
   void deleteSelected() {
+    if (!hasSelection) return;
+    final lineIds = <int>{};
+    final wordKeys = <(int, int)>{};
+    for (final (i, w) in selItems) {
+      if (w < 0) {
+        lineIds.add(lines[i].id);
+      } else {
+        wordKeys.add((lines[i].id, w));
+      }
+    }
+    _animateRemoval(lineIds: lineIds, wordKeys: wordKeys, apply: _deleteSelectedNow);
+  }
+
+  void _deleteSelectedNow() {
     if (!hasSelection) return;
     if (selCount > 1) {
       _push();
@@ -947,9 +1025,9 @@ class AppState extends ChangeNotifier {
       return;
     }
     if (selWord >= 0 && selWord < lines[selLine].line.words.length) {
-      deleteWord(selLine, selWord);
+      _deleteWordNow(selLine, selWord);
     } else {
-      deleteLine(selLine);
+      _deleteLineNow(selLine);
     }
   }
 
@@ -988,6 +1066,15 @@ class AppState extends ChangeNotifier {
   }
 
   void deleteWord(int i, int w) {
+    if (i < 0 || i >= lines.length || w < 0 || w >= lines[i].line.words.length) return;
+    final id = lines[i].id;
+    _animateRemoval(wordKeys: {(id, w)}, apply: () {
+      final idx = lines.indexWhere((e) => e.id == id);
+      if (idx >= 0) _deleteWordNow(idx, w);
+    });
+  }
+
+  void _deleteWordNow(int i, int w) {
     final l = lines[i].line;
     if (w < 0 || w >= l.words.length) return;
     _push();
@@ -1024,8 +1111,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Plain lyrics (one line per row) or a pasted LRC (timestamps, `v1:`/`v2:` tags and `[bg:]` lines are detected).
   Future<void> importPlainText(String text) async {
-    final l = await plainToLyrics(text: text);
+    final looksLrc = RegExp(r'\[\d{1,4}:\d{2}').hasMatch(text) || RegExp(r'^\s*\[bg:', multiLine: true).hasMatch(text);
+    final l = looksLrc ? parseLrcText(text: text) : await plainToLyrics(text: text);
     _push();
     lines = [for (final x in l.lines) EditLine(_nextId++, x)];
     selLine = lines.isEmpty ? -1 : 0;
@@ -1062,6 +1151,211 @@ class AppState extends ChangeNotifier {
       selWord = lines[i + 1].line.words.isEmpty ? -1 : 0;
     }
     notifyListeners();
+  }
+
+  // ===================== quick removal animation =====================
+  final Set<int> dyingLines = {};
+  final Set<(int, int)> dyingWords = {};
+  final ValueNotifier<int> animTick = ValueNotifier(0);
+  DateTime? _dyingStart;
+  Timer? _dyingTimer;
+  static const int _dyingMs = 160;
+
+  double get dyingProgress => _dyingStart == null ? 0 : (DateTime.now().difference(_dyingStart!).inMilliseconds / _dyingMs).clamp(0, 1).toDouble();
+
+  void _animateRemoval({Set<int> lineIds = const {}, Set<(int, int)> wordKeys = const {}, required VoidCallback apply}) {
+    if (_dyingTimer != null) {
+      apply();
+      return;
+    }
+    dyingLines
+      ..clear()
+      ..addAll(lineIds);
+    dyingWords
+      ..clear()
+      ..addAll(wordKeys);
+    _dyingStart = DateTime.now();
+    notifyListeners();
+    _dyingTimer = Timer.periodic(const Duration(milliseconds: 16), (t) {
+      animTick.value++;
+      if (DateTime.now().difference(_dyingStart!).inMilliseconds >= _dyingMs) {
+        t.cancel();
+        _dyingTimer = null;
+        _dyingStart = null;
+        dyingLines.clear();
+        dyingWords.clear();
+        apply();
+      }
+    });
+  }
+
+  // ===================== syllables: glue / split words =====================
+  /// True when word `w` is a syllable of the same word as `w + 1` (no space between them).
+  bool wordGluedToNext(int i, int w) {
+    if (i < 0 || i >= lines.length) return false;
+    final ws = lines[i].line.words;
+    if (w < 0 || w + 1 >= ws.length) return false;
+    final t = ws[w].text;
+    return t.isNotEmpty && !RegExp(r'\s$').hasMatch(t);
+  }
+
+  static String _joinText(List<LyricWord> ws) => ws.map((x) => x.text).join().trim();
+
+  /// Removes (glue = true) or adds the space between word `w` and the next one.
+  void setGlue(int i, int w, bool glue) {
+    if (i < 0 || i >= lines.length) return;
+    final l = lines[i].line;
+    if (w < 0 || w + 1 >= l.words.length) return;
+    _push();
+    final words = [...l.words];
+    final core = words[w].text.trimRight();
+    words[w] = cw(words[w], text: glue ? core : '$core ');
+    lines[i].line = cl(l, text: _joinText(words), words: words);
+    notifyListeners();
+  }
+
+  /// Sensible default split moment: the playhead when it is inside the word, otherwise the middle.
+  int splitDefaultTime(int i, int w) {
+    final all = plainLines;
+    final s = all[i].words[w].startMs, e = wordEndMs(all, i, w);
+    final p = pos.value;
+    return (p > s && p < e) ? p : s + (e - s) ~/ 2;
+  }
+
+  /// Splits word `w` before character `charPos` into two glued syllables; the second starts at `timeMs`.
+  void splitWord(int i, int w, int charPos, int timeMs) {
+    if (i < 0 || i >= lines.length) return;
+    final l = lines[i].line;
+    if (w < 0 || w >= l.words.length) return;
+    final word = l.words[w];
+    final core = word.text.trimRight();
+    final trailing = word.text.substring(core.length);
+    if (charPos <= 0 || charPos >= core.length) return;
+    _push();
+    final end = wordEndMs(plainLines, i, w);
+    final split = timeMs.clamp(word.startMs + 1, math.max(word.startMs + 1, end - 1)).toInt();
+    final first = LyricWord(startMs: word.startMs, endMs: word.endMs != null ? split : null, text: core.substring(0, charPos));
+    final second = LyricWord(startMs: split, endMs: word.endMs, text: core.substring(charPos) + trailing);
+    final words = [...l.words]..replaceRange(w, w + 1, [first, second]);
+    lines[i].line = cl(l, words: words);
+    selLine = i;
+    selWord = w + 1;
+    notifyListeners();
+  }
+
+  // ===================== alt+drag: drag a copy =====================
+  Snapshot? _dupBase;
+  List<int> _dupCopyIds = [];
+
+  void beginDuplicate() {
+    beginEdit();
+    _dupBase = _snap();
+    _dupCopyIds = [];
+  }
+
+  /// Selects the copy that was just dropped (so it can be dragged again).
+  void endDuplicate() {
+    if (_dupBase != null && _dupCopyIds.isNotEmpty) {
+      final ids = _dupCopyIds;
+      final last = lines.indexWhere((e) => e.id == ids.last);
+      if (last >= 0) {
+        _sel = {for (final id in ids) (id, -1)};
+        _selLine = last;
+        _selWord = -1;
+        _anchor = (last, -1);
+        notifyListeners();
+      }
+    }
+    _dupBase = null;
+    _dupCopyIds = [];
+  }
+
+  /// Shows a copy of the selection moved by `delta` ms (the original stays where it is). The copy keeps
+  /// the relative timing between its words. Call repeatedly while dragging.
+  void updateDuplicate(int delta) {
+    final base = _dupBase;
+    if (base == null) return;
+    lines = [for (final (id, l) in base) EditLine(id, l)];
+    _dupCopyIds = [];
+    final items = selItems;
+    if (items.isEmpty || delta.abs() < 10) {
+      notifyListeners();
+      return;
+    }
+    if (items.every((it) => it.$2 >= 0)) {
+      // words of one line: copies are added to the same line at the shifted time
+      final li = items.first.$1;
+      final l = lines[li].line;
+      final ws = {for (final it in items) if (it.$1 == li && it.$2 < l.words.length) it.$2}.toList()..sort();
+      if (ws.isEmpty) return;
+      final minStart = ws.map((w) => l.words[w].startMs).reduce(math.min);
+      final d = math.max(delta, -minStart);
+      final copies = [
+        for (var j = 0; j < ws.length; j++)
+          () {
+            final w = l.words[ws[j]];
+            final shifted = cw(w, start: w.startMs + d, end: w.endMs == null ? null : w.endMs! + d);
+            return j == ws.length - 1 ? cw(shifted, text: '${shifted.text.trimRight()} ') : shifted;
+          }(),
+      ];
+      final all = [...l.words, ...copies];
+      final order = List<int>.generate(all.length, (i) => i)..sort((x, y) => all[x].startMs != all[y].startMs ? all[x].startMs.compareTo(all[y].startMs) : x.compareTo(y));
+      final merged = [for (final i in order) all[i]];
+      lines[li].line = cl(l, text: _joinText(merged), words: merged);
+      notifyListeners();
+      return;
+    }
+    // whole lines (together with the background lines right below each selected main line)
+    final unit = <int>{};
+    for (final it in items) {
+      unit.add(it.$1);
+      if (!lines[it.$1].line.isBg) {
+        for (var k = it.$1 + 1; k < lines.length && lines[k].line.isBg; k++) {
+          unit.add(k);
+        }
+      }
+    }
+    final idx = unit.toList()..sort();
+    final starts = [for (final i in idx) if (lines[i].line.startMs != null) lines[i].line.startMs!];
+    if (starts.isEmpty) return;
+    final d = math.max(delta, -starts.reduce(math.min));
+    final copies = <EditLine>[];
+    for (final i in idx) {
+      final l = lines[i].line;
+      copies.add(EditLine(
+        _nextId++,
+        cl(l, start: l.startMs == null ? null : l.startMs! + d, words: [for (final w in l.words) cw(w, start: w.startMs + d, end: w.endMs == null ? null : w.endMs! + d)]),
+      ));
+    }
+    _dupCopyIds = [for (final c in copies) c.id];
+    lines.insertAll(idx.last + 1, copies);
+    notifyListeners();
+  }
+
+  // ===================== suggestions from the same song =====================
+  /// Another line of this song that starts with `typed` (most repeated first), or null.
+  String? suggestFor(String typed, {int excludeLine = -1}) {
+    final t = typed.trimLeft();
+    if (t.isEmpty) return null;
+    final low = t.toLowerCase();
+    final counts = <String, int>{};
+    final first = <String, String>{};
+    for (var i = 0; i < lines.length; i++) {
+      final txt = lines[i].line.text.trim();
+      if (txt.isEmpty) continue;
+      final k = txt.toLowerCase();
+      counts[k] = (counts[k] ?? 0) + 1;
+      first.putIfAbsent(k, () => txt);
+    }
+    String? best;
+    var bestCount = 0;
+    counts.forEach((k, c) {
+      if (k.length > low.length && k.startsWith(low) && c > bestCount) {
+        best = k;
+        bestCount = c;
+      }
+    });
+    return best == null ? null : first[best];
   }
 
   // ===================== multi-selection actions =====================
@@ -1221,7 +1515,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<File> _settingsFile() async => File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}settings.json');
+  /// Settings and caches live next to the exe in `user_data` when a `portable.txt` file sits beside it.
+  Future<Directory> dataDir() async {
+    final exeDir = File(Platform.resolvedExecutable).parent;
+    if (await File('${exeDir.path}${Platform.pathSeparator}portable.txt').exists()) {
+      final d = Directory('${exeDir.path}${Platform.pathSeparator}user_data');
+      await d.create(recursive: true);
+      return d;
+    }
+    return getApplicationSupportDirectory();
+  }
+
+  Future<File> _settingsFile() async => File('${(await dataDir()).path}${Platform.pathSeparator}settings.json');
 
   static T _en<T extends Enum>(List<T> values, Object? name, T fallback) {
     for (final e in values) {
@@ -1242,6 +1547,12 @@ class AppState extends ChangeNotifier {
       snapToGrid = m['snapGrid'] != false;
       snapToTransient = m['snapTransient'] == true;
       autoSort = m['autoSort'] == true;
+      rgbWave = m['rgbWave'] == true;
+      detailedWave = m['detailedWave'] != false;
+      oled = m['oled'] == true;
+      refreshCover = m['refreshCover'] != false;
+      id3v23 = m['id3v23'] != false;
+      waveFraction = ((m['waveFraction'] as num?)?.toDouble() ?? 0.55).clamp(0.2, 0.85).toDouble();
       final sg = m['songGrid'];
       if (sg is Map) _songGrid = Map<String, dynamic>.from(sg);
       embed = m['embed'] != false;
@@ -1272,6 +1583,12 @@ class AppState extends ChangeNotifier {
           'snapGrid': snapToGrid,
           'snapTransient': snapToTransient,
           'autoSort': autoSort,
+          'rgbWave': rgbWave,
+          'detailedWave': detailedWave,
+          'oled': oled,
+          'refreshCover': refreshCover,
+          'id3v23': id3v23,
+          'waveFraction': waveFraction,
           'songGrid': _songGrid,
           'embed': embed,
           'sidecar': sidecar,
@@ -1294,6 +1611,12 @@ class AppState extends ChangeNotifier {
     snapToGrid = true;
     snapToTransient = false;
     autoSort = false;
+    rgbWave = false;
+    detailedWave = true;
+    oled = false;
+    refreshCover = true;
+    id3v23 = true;
+    waveFraction = 0.55;
     embed = true;
     sidecar = true;
     embedFormat = LrcFormat.enhanced;
@@ -1305,7 +1628,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> clearWaveformCache() async {
     try {
-      final d = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}peaks');
+      final d = Directory('${(await dataDir()).path}${Platform.pathSeparator}peaks');
       if (await d.exists()) await d.delete(recursive: true);
       message = 'Waveform cache cleared.';
     } catch (e) {
@@ -1365,11 +1688,14 @@ class AppState extends ChangeNotifier {
           writeSidecar: lrcFile,
           sidecarFormat: sidecarFormat,
           style: style,
+          legacyId3: id3v23,
+          refreshCover: refreshCover,
           sidecarDir: sidecarDir,
         ),
       );
       final parts = <String>[
         if (report.embedded) 'Embedded in tags',
+        if (report.coverRefreshed) 'Cover art refreshed',
         if (report.sidecarPath != null) 'Saved ${report.sidecarPath}',
         if (metadata) 'Metadata updated',
       ];

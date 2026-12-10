@@ -129,7 +129,13 @@ impl Lyrics {
         Lyrics {
             lines: text
                 .lines()
-                .map(|l| LyricLine { start_ms: None, text: l.trim_end().to_string(), ..Default::default() })
+                .map(|l| {
+                    let l = l.trim_end();
+                    match crate::lrc::strip_voice(l) {
+                        Some((v, rest)) => LyricLine { start_ms: None, text: rest.trim().to_string(), voice: Some(v), ..Default::default() },
+                        None => LyricLine { start_ms: None, text: l.to_string(), ..Default::default() },
+                    }
+                })
                 .collect(),
             meta: vec![],
         }

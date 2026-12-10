@@ -24,8 +24,8 @@ class LyricsEditorApp extends StatelessWidget {
           title: 'Lyrics Editor',
           debugShowCheckedModeBanner: false,
           theme: Ex.theme(Brightness.light),
-          darkTheme: Ex.theme(Brightness.dark),
-          themeMode: app.themeMode,
+          darkTheme: Ex.theme(Brightness.dark, oled: app.oled),
+          themeMode: app.oled ? ThemeMode.dark : app.themeMode,
           home: HomeShell(app: app),
         ),
       );
