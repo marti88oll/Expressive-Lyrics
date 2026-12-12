@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1266829320;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 244235726;
 
 // Section: executor
 
@@ -752,6 +752,39 @@ fn wire__crate__api__player__player_waveform_window_impl(
         },
     )
 }
+fn wire__crate__api__library__read_cover_art_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "read_cover_art",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::library::read_cover_art(api_path))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__library__read_track_info_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1162,6 +1195,17 @@ impl SseDecode for Option<u32> {
     }
 }
 
+impl SseDecode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u8>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::peaks::PeakLevel {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1212,6 +1256,10 @@ impl SseDecode for crate::tags::TrackInfo {
         let mut var_durationMs = <u32>::sse_decode(deserializer);
         let mut var_embeddedLyrics = <Option<String>>::sse_decode(deserializer);
         let mut var_hasLrcSidecar = <bool>::sse_decode(deserializer);
+        let mut var_format = <String>::sse_decode(deserializer);
+        let mut var_sampleRate = <u32>::sse_decode(deserializer);
+        let mut var_bitDepth = <u32>::sse_decode(deserializer);
+        let mut var_bitrateKbps = <u32>::sse_decode(deserializer);
         return crate::tags::TrackInfo {
             path: var_path,
             file_name: var_fileName,
@@ -1222,6 +1270,10 @@ impl SseDecode for crate::tags::TrackInfo {
             duration_ms: var_durationMs,
             embedded_lyrics: var_embeddedLyrics,
             has_lrc_sidecar: var_hasLrcSidecar,
+            format: var_format,
+            sample_rate: var_sampleRate,
+            bit_depth: var_bitDepth,
+            bitrate_kbps: var_bitrateKbps,
         };
     }
 }
@@ -1287,8 +1339,9 @@ fn pde_ffi_dispatcher_primary_impl(
         8 => wire__crate__api__library__load_lyrics_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__player__player_load_impl(port, ptr, rust_vec_len, data_len),
         21 => wire__crate__api__player__player_unload_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__library__read_track_info_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__library__scan_library_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__library__read_cover_art_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__library__read_track_info_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__library__scan_library_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1622,6 +1675,10 @@ impl flutter_rust_bridge::IntoDart for crate::tags::TrackInfo {
             self.duration_ms.into_into_dart().into_dart(),
             self.embedded_lyrics.into_into_dart().into_dart(),
             self.has_lrc_sidecar.into_into_dart().into_dart(),
+            self.format.into_into_dart().into_dart(),
+            self.sample_rate.into_into_dart().into_dart(),
+            self.bit_depth.into_into_dart().into_dart(),
+            self.bitrate_kbps.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1945,6 +2002,16 @@ impl SseEncode for Option<u32> {
     }
 }
 
+impl SseEncode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u8>>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::peaks::PeakLevel {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1990,6 +2057,10 @@ impl SseEncode for crate::tags::TrackInfo {
         <u32>::sse_encode(self.duration_ms, serializer);
         <Option<String>>::sse_encode(self.embedded_lyrics, serializer);
         <bool>::sse_encode(self.has_lrc_sidecar, serializer);
+        <String>::sse_encode(self.format, serializer);
+        <u32>::sse_encode(self.sample_rate, serializer);
+        <u32>::sse_encode(self.bit_depth, serializer);
+        <u32>::sse_encode(self.bitrate_kbps, serializer);
     }
 }
 

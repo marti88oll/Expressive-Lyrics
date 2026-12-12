@@ -8,6 +8,11 @@ pub fn scan_library(paths: Vec<String>) -> ScanResult {
     scan::scan_paths(&paths)
 }
 
+/// Album art bytes (JPEG/PNG...) for the player, or null.
+pub fn read_cover_art(path: String) -> Option<Vec<u8>> {
+    tags::read_cover(Path::new(&path))
+}
+
 pub fn read_track_info(path: String) -> Result<TrackInfo, String> {
     tags::read_track(Path::new(&path)).map_err(|e| e.to_string())
 }

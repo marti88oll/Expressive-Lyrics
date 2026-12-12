@@ -21,6 +21,12 @@ pub struct TrackInfo {
     pub duration_ms: u32,
     pub embedded_lyrics: Option<String>,
     pub has_lrc_sidecar: bool,
+    /// Upper-case file type ("FLAC", "MP3", "M4A"...).
+    pub format: String,
+    pub sample_rate: u32,
+    /// 0 when unknown / lossy.
+    pub bit_depth: u32,
+    pub bitrate_kbps: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,6 +59,10 @@ pub fn read_track(path: &Path) -> Result<TrackInfo> {
         duration_ms: tagged.properties().duration().as_millis().min(u32::MAX as u128) as u32,
         embedded_lyrics: tag.and_then(|t| s(get_lyrics(t).map(std::borrow::Cow::Borrowed))),
         has_lrc_sidecar: sidecar_path(path).is_file(),
+        format: path.extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default(),
+        sample_rate: tagged.properties().sample_rate().unwrap_or(0),
+        bit_depth: tagged.properties().bit_depth().map(u32::from).unwrap_or(0),
+        bitrate_kbps: tagged.properties().audio_bitrate().unwrap_or(0),
     })
 }
 
@@ -151,6 +161,15 @@ fn refresh_pictures(tag: &mut Tag) {
         }
         tag.push_picture(b.build());
     }
+}
+
+/// Front cover (or the first picture) of a file, as raw image bytes.
+pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
+    let tagged = lofty::read_from_path(path).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let pics = tag.pictures();
+    let pic = pics.iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| pics.first())?;
+    Some(pic.data().to_vec())
 }
 
 pub fn has_pictures(path: &Path) -> bool {

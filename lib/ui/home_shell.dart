@@ -7,6 +7,7 @@ import '../theme/expressive.dart';
 import 'dialogs.dart';
 import 'editor_pane.dart';
 import 'library_pane.dart';
+import 'player_pane.dart';
 import 'settings_dialog.dart';
 
 /// True while a text field has keyboard focus. The focused node belongs to the `Focus` inside
@@ -61,7 +62,7 @@ class _HomeShellState extends State<HomeShell> {
                   opacity: anim,
                   child: SlideTransition(position: Tween<Offset>(begin: const Offset(0.015, 0), end: Offset.zero).animate(anim), child: child),
                 ),
-                child: KeyedSubtree(key: ValueKey(app.tab), child: app.tab == 0 ? LibraryPane(app: app) : EditorPane(app: app)),
+                child: KeyedSubtree(key: ValueKey(app.tab), child: app.tab == 0 ? LibraryPane(app: app) : (app.tab == 1 ? EditorPane(app: app) : PlayerPane(app: app))),
               ),
             ),
           ),
@@ -156,11 +157,11 @@ class _HomeShellState extends State<HomeShell> {
       app.togglePlay();
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.keyT) {
+    if (k == LogicalKeyboardKey.keyT && app.tab == 1) {
       app.tapStamp();
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.delete) {
+    if (k == LogicalKeyboardKey.delete && app.tab == 1) {
       app.deleteSelected();
       return KeyEventResult.handled;
     }
@@ -184,7 +185,7 @@ class _TopBar extends StatelessWidget {
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
-              ExButtonGroup<int>(items: const [(0, 'Library'), (1, 'Editor')], value: app.tab, onChanged: app.setTab, compact: false),
+              ExButtonGroup<int>(items: const [(0, 'Library'), (1, 'Editor'), (2, 'Player')], value: app.tab, onChanged: app.setTab, compact: false),
               const SizedBox(width: 16),
               if (editor) ...[
                 ConstrainedBox(

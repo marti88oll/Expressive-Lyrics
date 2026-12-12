@@ -41,6 +41,14 @@ class TrackInfo {
   final String? embeddedLyrics;
   final bool hasLrcSidecar;
 
+  /// Upper-case file type ("FLAC", "MP3", "M4A"...).
+  final String format;
+  final int sampleRate;
+
+  /// 0 when unknown / lossy.
+  final int bitDepth;
+  final int bitrateKbps;
+
   const TrackInfo({
     required this.path,
     required this.fileName,
@@ -51,6 +59,10 @@ class TrackInfo {
     required this.durationMs,
     this.embeddedLyrics,
     required this.hasLrcSidecar,
+    required this.format,
+    required this.sampleRate,
+    required this.bitDepth,
+    required this.bitrateKbps,
   });
 
   @override
@@ -63,7 +75,11 @@ class TrackInfo {
       albumArtist.hashCode ^
       durationMs.hashCode ^
       embeddedLyrics.hashCode ^
-      hasLrcSidecar.hashCode;
+      hasLrcSidecar.hashCode ^
+      format.hashCode ^
+      sampleRate.hashCode ^
+      bitDepth.hashCode ^
+      bitrateKbps.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -78,5 +94,9 @@ class TrackInfo {
           albumArtist == other.albumArtist &&
           durationMs == other.durationMs &&
           embeddedLyrics == other.embeddedLyrics &&
-          hasLrcSidecar == other.hasLrcSidecar;
+          hasLrcSidecar == other.hasLrcSidecar &&
+          format == other.format &&
+          sampleRate == other.sampleRate &&
+          bitDepth == other.bitDepth &&
+          bitrateKbps == other.bitrateKbps;
 }

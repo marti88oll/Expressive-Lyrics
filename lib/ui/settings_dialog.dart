@@ -6,7 +6,7 @@ import '../src/rust/model.dart';
 import '../state/app_state.dart';
 import '../theme/expressive.dart';
 
-/// `tab`: 0 = General, 1 = Formatting, 2 = Shortcuts, 3 = Changelog.
+/// `tab`: 0 = General, 1 = Formatting, 2 = Player, 3 = Shortcuts, 4 = Changelog.
 Future<void> showSettingsDialog(BuildContext context, AppState app, {int tab = 0}) {
   return showDialog<void>(
     context: context,
@@ -28,6 +28,7 @@ class _SettingsView extends StatelessWidget {
     final tabs = <(String, Widget)>[
       ('General', _General(app: app)),
       ('Formatting', _Formatting(app: app)),
+      ('Player', _PlayerSettings(app: app)),
       ('Shortcuts', _Shortcuts(app: app)),
       ('Changelog', const _Changelog()),
     ];
@@ -239,6 +240,66 @@ class _Formatting extends StatelessWidget {
           ]),
         ]);
       },
+    );
+  }
+}
+
+class _PlayerSettings extends StatelessWidget {
+  const _PlayerSettings({required this.app});
+  final AppState app;
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => ListView(padding: const EdgeInsets.all(24), children: [
+        _section(context, 'Background', [
+          ExButtonGroup<String>(
+            items: const [('blur', 'Blurred cover'), ('app', 'App colour'), ('cover', 'Cover colour'), ('gradient', 'Cover gradient')],
+            value: app.playerBg,
+            onChanged: app.setPlayerBg,
+            compact: false,
+          ),
+          const SizedBox(height: 6),
+          Text(switch (app.playerBg) {
+            'app' => 'A flat background in the colour of the app theme.',
+            'cover' => 'The main colour of the album art.',
+            'gradient' => 'A gradient built from the colours of the album art.',
+            _ => 'The album art, blurred and darkened.',
+          }, style: Theme.of(context).textTheme.bodySmall),
+        ]),
+        _section(context, 'Lyrics', [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Blur lines that are not playing'),
+            subtitle: const Text('Progressive blur: the further a line is from the current one, the blurrier. It fades out while you scroll and comes back when the view returns to the current line.'),
+            value: app.playerBlur,
+            onChanged: app.setPlayerBlur,
+          ),
+        ]),
+        _section(context, 'Background vocals', [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keep background vocals'),
+            subtitle: const Text('They appear when they are sung and stay on screen. Off: they disappear after they finish.'),
+            value: app.playerKeepBg,
+            onChanged: app.setPlayerKeepBg,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Always show background vocals'),
+            subtitle: const Text('They are visible even before they are sung.'),
+            value: app.playerAlwaysBg,
+            onChanged: app.setPlayerAlwaysBg,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Show them while scrolling'),
+            subtitle: const Text('Background vocals come out temporarily while you scroll the lyrics so you can click them.'),
+            value: app.playerBgOnScroll,
+            onChanged: app.setPlayerBgOnScroll,
+          ),
+        ]),
+      ]),
     );
   }
 }

@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter/material.dart' show Color, ThemeMode;
 import 'package:path_provider/path_provider.dart';
 
+import '../palette.dart';
 import '../src/rust/api/library.dart';
 import '../src/rust/api/lyrics.dart';
 import '../src/rust/api/player.dart';
@@ -124,6 +126,15 @@ class AppState extends ChangeNotifier {
   List<int> transients = [];
   double viewPps = 120; // set by the waveform so snapping tolerance follows the zoom
   bool autoSort = false;
+  Uint8List? cover; // album art of the open song (for the Player tab)
+  List<Color> coverColors = []; // prominent colours of the cover
+  // Player tab settings
+  String playerBg = 'blur'; // blur | app | cover | gradient
+  bool playerKeepBg = false; // background vocals stay after they are sung
+  bool playerAlwaysBg = false; // background vocals always visible
+  bool playerBgOnScroll = true; // show them while scrolling so they can be clicked
+  bool playerBlur = true; // progressive blur on lines that are not playing
+  bool songLoop = false; // loop the whole song
   bool rgbWave = false; // Rekordbox-style colour by frequency
   bool detailedWave = true; // fade into a line / outline when zoomed in (off = bars only)
   bool oled = false; // pure black theme
@@ -283,6 +294,8 @@ class AppState extends ChangeNotifier {
     _redo.clear();
     _batch = false;
     transients = [];
+    cover = null;
+    coverColors = [];
     _loadGridFor(t.path);
     tags = EditableTags(title: t.title, artist: t.artist, album: t.album, albumArtist: t.albumArtist);
     writeMetadata = false;
@@ -298,11 +311,14 @@ class AppState extends ChangeNotifier {
       durationMs = results[0] as int;
       waveform = results[1] as Waveform;
       transients = detectTransients(waveform!);
+      cover = await readCoverArt(path: t.path);
+      coverColors = cover == null ? [] : await extractPalette(cover!);
       final loaded = results[2] as LoadedLyrics;
       meta = [for (final m in loaded.lyrics.meta) LyricsMetaEntry(m.key, m.value)];
       lines = [for (final l in loaded.lyrics.lines) EditLine(_nextId++, l)];
       playerSetSpeed(speed: speed);
       pos.value = 0;
+      if (songLoop) _applyLoop();
       _startTicker();
     } catch (e) {
       message = 'Could not open ${t.fileName}: $e';
@@ -407,10 +423,17 @@ class AppState extends ChangeNotifier {
   void _applyLoop() {
     if (loopOn && loopA != null && loopB != null && loopB! > loopA!) {
       playerSetLoop(startMs: loopA!, endMs: loopB!);
+    } else if (songLoop && durationMs > 0) {
+      playerSetLoop(startMs: 0, endMs: durationMs);
     } else {
       playerClearLoop();
     }
     notifyListeners();
+  }
+
+  void setSongLoop(bool v) {
+    songLoop = v;
+    _applyLoop();
   }
 
   // ===================== snapping =====================
@@ -510,6 +533,36 @@ class AppState extends ChangeNotifier {
 
   void setRgbWave(bool v) {
     rgbWave = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setPlayerBg(String v) {
+    playerBg = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setPlayerKeepBg(bool v) {
+    playerKeepBg = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setPlayerAlwaysBg(bool v) {
+    playerAlwaysBg = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setPlayerBgOnScroll(bool v) {
+    playerBgOnScroll = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setPlayerBlur(bool v) {
+    playerBlur = v;
     _save();
     notifyListeners();
   }
@@ -1549,6 +1602,12 @@ class AppState extends ChangeNotifier {
       autoSort = m['autoSort'] == true;
       rgbWave = m['rgbWave'] == true;
       detailedWave = m['detailedWave'] != false;
+      final pb = m['playerBg'];
+      playerBg = (pb is String && ['blur', 'app', 'cover', 'gradient'].contains(pb)) ? pb : 'blur';
+      playerKeepBg = m['playerKeepBg'] == true;
+      playerAlwaysBg = m['playerAlwaysBg'] == true;
+      playerBgOnScroll = m['playerBgOnScroll'] != false;
+      playerBlur = m['playerBlur'] != false;
       oled = m['oled'] == true;
       refreshCover = m['refreshCover'] != false;
       id3v23 = m['id3v23'] != false;
@@ -1585,6 +1644,11 @@ class AppState extends ChangeNotifier {
           'autoSort': autoSort,
           'rgbWave': rgbWave,
           'detailedWave': detailedWave,
+          'playerBg': playerBg,
+          'playerKeepBg': playerKeepBg,
+          'playerAlwaysBg': playerAlwaysBg,
+          'playerBgOnScroll': playerBgOnScroll,
+          'playerBlur': playerBlur,
           'oled': oled,
           'refreshCover': refreshCover,
           'id3v23': id3v23,
@@ -1613,6 +1677,11 @@ class AppState extends ChangeNotifier {
     autoSort = false;
     rgbWave = false;
     detailedWave = true;
+    playerBg = 'blur';
+    playerKeepBg = false;
+    playerAlwaysBg = false;
+    playerBgOnScroll = true;
+    playerBlur = true;
     oled = false;
     refreshCover = true;
     id3v23 = true;

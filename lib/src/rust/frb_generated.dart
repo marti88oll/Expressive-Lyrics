@@ -77,7 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1266829320;
+  int get rustContentHash => 244235726;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -149,6 +149,8 @@ abstract class RustLibApi extends BaseApi {
     required double endMs,
     required int buckets,
   });
+
+  Future<Uint8List?> crateApiLibraryReadCoverArt({required String path});
 
   Future<TrackInfo> crateApiLibraryReadTrackInfo({required String path});
 
@@ -735,7 +737,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<TrackInfo> crateApiLibraryReadTrackInfo({required String path}) {
+  Future<Uint8List?> crateApiLibraryReadCoverArt({required String path}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -745,6 +747,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             generalizedFrbRustBinding,
             serializer,
             funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiLibraryReadCoverArtConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLibraryReadCoverArtConstMeta =>
+      const TaskConstMeta(debugName: "read_cover_art", argNames: ["path"]);
+
+  @override
+  Future<TrackInfo> crateApiLibraryReadTrackInfo({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
             port: port_,
           );
         },
@@ -772,7 +802,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1051,6 +1081,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
+  }
+
+  @protected
   PeakLevel dco_decode_peak_level(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1085,8 +1121,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TrackInfo dco_decode_track_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return TrackInfo(
       path: dco_decode_String(arr[0]),
       fileName: dco_decode_String(arr[1]),
@@ -1097,6 +1133,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       durationMs: dco_decode_u_32(arr[6]),
       embeddedLyrics: dco_decode_opt_String(arr[7]),
       hasLrcSidecar: dco_decode_bool(arr[8]),
+      format: dco_decode_String(arr[9]),
+      sampleRate: dco_decode_u_32(arr[10]),
+      bitDepth: dco_decode_u_32(arr[11]),
+      bitrateKbps: dco_decode_u_32(arr[12]),
     );
   }
 
@@ -1450,6 +1490,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_8_strict(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PeakLevel sse_decode_peak_level(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_samplesPerPeak = sse_decode_u_32(deserializer);
@@ -1489,6 +1540,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_durationMs = sse_decode_u_32(deserializer);
     var var_embeddedLyrics = sse_decode_opt_String(deserializer);
     var var_hasLrcSidecar = sse_decode_bool(deserializer);
+    var var_format = sse_decode_String(deserializer);
+    var var_sampleRate = sse_decode_u_32(deserializer);
+    var var_bitDepth = sse_decode_u_32(deserializer);
+    var var_bitrateKbps = sse_decode_u_32(deserializer);
     return TrackInfo(
       path: var_path,
       fileName: var_fileName,
@@ -1499,6 +1554,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       durationMs: var_durationMs,
       embeddedLyrics: var_embeddedLyrics,
       hasLrcSidecar: var_hasLrcSidecar,
+      format: var_format,
+      sampleRate: var_sampleRate,
+      bitDepth: var_bitDepth,
+      bitrateKbps: var_bitrateKbps,
     );
   }
 
@@ -1807,6 +1866,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_8_strict(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_peak_level(PeakLevel self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.samplesPerPeak, serializer);
@@ -1839,6 +1911,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.durationMs, serializer);
     sse_encode_opt_String(self.embeddedLyrics, serializer);
     sse_encode_bool(self.hasLrcSidecar, serializer);
+    sse_encode_String(self.format, serializer);
+    sse_encode_u_32(self.sampleRate, serializer);
+    sse_encode_u_32(self.bitDepth, serializer);
+    sse_encode_u_32(self.bitrateKbps, serializer);
   }
 
   @protected

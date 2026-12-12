@@ -6,6 +6,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-09
+### Added
+- Settings > Player (between Formatting and Shortcuts) with the player options.
+- Player backdrop options: blurred cover (as before), flat app colour, flat cover colour, or a gradient of the cover colours.
+- Progressive blur on lines that are not playing: the further from the current line, the blurrier. It fades out while you scroll and returns when the view goes back to the current line (toggle).
+- Background vocals options: keep them on screen after they are sung (toggle), always show them even before they are sung (toggle), and show them while scrolling so you can click them (toggle).
+- V2 lines are aligned to the right, together with their background vocals; the three dots stay on the side of the line above them.
+- Lines that overlap in time (for example V1 and V2 singing together) stay selected together until each one really ends.
+- Background vocals that are sung during an instrumental gap now appear in that gap, under the three dots.
+
+### Changed
+- The word lift is smaller and slower; only very short words react quickly, and one word can come down while the next goes up.
+- The last word of a line without an end time now lasts until the next line starts, and the long-word glow takes that duration into account.
+- The three dots cycle more slowly.
+- A one-letter word (like "I") only fades to white, with no sweep or lift.
+- Scrolling the lyrics stops when the first line is three quarters of a screen down or the last line is a quarter from the top.
+- The player controls sit right under the cover, forming one group.
+
+## [0.5.0] - 2026-12-09
+### Added
+- Player tab (next to Library and Editor): plays the song you are working on with a preview of its lyrics, album art on a blurred backdrop, a seek bar, the file format chip (for example FLAC · 16-bit · 44.1 kHz) and the controls Play/Pause, Loop song, Back and Forward (5 s by default).
+- Animated lyrics: every line moves on a spring when the next one comes in. Line-synced lines turn white all at once; word-synced lines get a white sweep from the start of each word to its end (or to the start of the next word), and the sung word lifts a couple of pixels.
+- Long words (about a second or more) get a soft glow that grows while the word is sung and fades out using the time that is left. Glued syllables are treated as one word.
+- Background vocals drop out of their main line with a fade-in, are smaller and have the same animations as main lines.
+- During instrumental gaps (empty lines or gaps of 4 s or more) three dots drop out of the previous line, bounce one after another and light up with the gap, then disappear when the next line starts.
+- Click a word or a line to play from there; the mouse wheel scrolls the lyrics and they glide back to the current line afterwards.
+- Buttons, seek bar, album art, titles and tab changes all animate.
+- Loop song button (loops the whole song without gaps).
+
+### Changed
+- The T (stamp) and Delete shortcuts only act in the Editor tab.
+
 ## [0.4.2] - 2026-12-09
 ### Added
 - OLED look: a pure black theme (Settings > General > Appearance).
@@ -111,7 +143,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First release: Rust core (LRC and enhanced-LRC parsing/export, tag embedding for MP3/FLAC/M4A/OGG/Opus, library scan, cached waveform peaks, pitch-preserving playback 0.25×–1.50×).
 - Flutter UI with Material 3 Expressive styling for Windows and Android.
 
-[Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.3.0...v0.4.0

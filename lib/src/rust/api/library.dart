@@ -15,6 +15,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<ScanResult> scanLibrary({required List<String> paths}) =>
     RustLib.instance.api.crateApiLibraryScanLibrary(paths: paths);
 
+/// Album art bytes (JPEG/PNG...) for the player, or null.
+Future<Uint8List?> readCoverArt({required String path}) =>
+    RustLib.instance.api.crateApiLibraryReadCoverArt(path: path);
+
 Future<TrackInfo> readTrackInfo({required String path}) =>
     RustLib.instance.api.crateApiLibraryReadTrackInfo(path: path);
 
