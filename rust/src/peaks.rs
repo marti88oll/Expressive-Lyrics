@@ -215,7 +215,11 @@ pub fn from_bytes(b: &[u8]) -> Option<Waveform> {
     Some(Waveform { sample_rate, duration_ms, levels })
 }
 
+<<<<<<< HEAD
 fn cache_key(path: &Path) -> Result<String> {
+=======
+pub(crate) fn cache_key(path: &Path) -> Result<String> {
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     let md = std::fs::metadata(path)?;
     let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());

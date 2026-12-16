@@ -47,11 +47,27 @@ class LyricsPanel extends StatelessWidget {
         Expanded(
           child: app.lines.isEmpty
               ? Center(child: Text('No lyrics yet — use “More > Import text”, or right-click the waveform to add lines.', style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center))
+<<<<<<< HEAD
               : ReorderableListView.builder(
                   buildDefaultDragHandles: false,
                   itemCount: app.lines.length,
                   onReorder: app.reorder,
                   itemBuilder: (context, i) => _LineRow(key: ValueKey(app.lines[i].id), app: app, index: i),
+=======
+              : Align(
+                  alignment: Alignment.topLeft,
+                  // no lyric is that long: rows use 3/4 of the width at most
+                  child: FractionallySizedBox(
+                    widthFactor: 0.75,
+                    heightFactor: 1,
+                    child: ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
+                      itemCount: app.lines.length,
+                      onReorder: app.reorder,
+                      itemBuilder: (context, i) => _LineRow(key: ValueKey(app.lines[i].id), app: app, index: i),
+                    ),
+                  ),
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
                 ),
         ),
       ]),

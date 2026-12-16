@@ -7,4 +7,8 @@ pub mod stretch;
 pub mod audio;
 pub mod peaks;
 pub mod tags;
+<<<<<<< HEAD
+=======
+pub mod cover;
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 pub mod scan;

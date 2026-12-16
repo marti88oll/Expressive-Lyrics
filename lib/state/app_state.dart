@@ -76,6 +76,10 @@ class AppState extends ChangeNotifier {
   List<String> scanErrors = [];
   bool scanning = false;
   String query = '';
+<<<<<<< HEAD
+=======
+  String libView = 'songs'; // songs | albums | folders
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   String? message;
 
   // ---- editor ----
@@ -138,6 +142,11 @@ class AppState extends ChangeNotifier {
   bool rgbWave = false; // Rekordbox-style colour by frequency
   bool detailedWave = true; // fade into a line / outline when zoomed in (off = bars only)
   bool oled = false; // pure black theme
+<<<<<<< HEAD
+=======
+  bool splitWordLanes = false; // editor: two word lanes (display only)
+  bool laneBySinger = false; // editor: V2 lines/words in their own lanes (display only)
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   bool refreshCover = true; // re-write the embedded cover on every save
   bool id3v23 = true; // write ID3v2.3 tags
   double waveFraction = 0.55; // share of the editor height used by the waveform
@@ -226,6 +235,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+<<<<<<< HEAD
+=======
+  void setLibView(String v) {
+    libView = v;
+    _save();
+    notifyListeners();
+  }
+
+  // ---- cover thumbnails for the library (small JPEGs cached on disk by Rust, kept in memory here)
+  final Map<String, Uint8List?> _thumbCache = {};
+  final Map<String, Future<Uint8List?>> _thumbPending = {};
+  String? _thumbDir;
+
+  Future<Uint8List?> coverThumb(String path) {
+    if (_thumbCache.containsKey(path)) return Future.value(_thumbCache[path]);
+    return _thumbPending[path] ??= () async {
+      _thumbDir ??= '${(await dataDir()).path}${Platform.pathSeparator}cache';
+      final b = await getCoverThumb(path: path, cacheDir: _thumbDir!, size: 256);
+      if (_thumbCache.length > 1500) _thumbCache.clear();
+      _thumbCache[path] = b;
+      _thumbPending.remove(path);
+      return b;
+    }();
+  }
+
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   void setQuery(String q) {
     query = q;
     notifyListeners();
@@ -567,6 +602,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+<<<<<<< HEAD
+=======
+  void setSplitWordLanes(bool v) {
+    splitWordLanes = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setLaneBySinger(bool v) {
+    laneBySinger = v;
+    _save();
+    notifyListeners();
+  }
+
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   void setDetailedWave(bool v) {
     detailedWave = v;
     _save();
@@ -1576,9 +1626,31 @@ class AppState extends ChangeNotifier {
       await d.create(recursive: true);
       return d;
     }
+<<<<<<< HEAD
     return getApplicationSupportDirectory();
   }
 
+=======
+    final d = await getApplicationSupportDirectory();
+    if (!_migrated) {
+      _migrated = true;
+      try {
+        // before 1.0.0 the app was called "lyrics_editor": keep the user's settings
+        final sep = Platform.pathSeparator;
+        final oldFile = File('${d.parent.path}${sep}lyrics_editor${sep}settings.json');
+        final newFile = File('${d.path}${sep}settings.json');
+        if (!await newFile.exists() && await oldFile.exists()) {
+          await d.create(recursive: true);
+          await oldFile.copy(newFile.path);
+        }
+      } catch (_) {}
+    }
+    return d;
+  }
+
+  bool _migrated = false;
+
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   Future<File> _settingsFile() async => File('${(await dataDir()).path}${Platform.pathSeparator}settings.json');
 
   static T _en<T extends Enum>(List<T> values, Object? name, T fallback) {
@@ -1609,6 +1681,13 @@ class AppState extends ChangeNotifier {
       playerBgOnScroll = m['playerBgOnScroll'] != false;
       playerBlur = m['playerBlur'] != false;
       oled = m['oled'] == true;
+<<<<<<< HEAD
+=======
+      final lv = m['libView'];
+      libView = (lv is String && ['songs', 'albums', 'folders'].contains(lv)) ? lv : 'songs';
+      splitWordLanes = m['splitWordLanes'] == true;
+      laneBySinger = m['laneBySinger'] == true;
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       refreshCover = m['refreshCover'] != false;
       id3v23 = m['id3v23'] != false;
       waveFraction = ((m['waveFraction'] as num?)?.toDouble() ?? 0.55).clamp(0.2, 0.85).toDouble();
@@ -1650,6 +1729,12 @@ class AppState extends ChangeNotifier {
           'playerBgOnScroll': playerBgOnScroll,
           'playerBlur': playerBlur,
           'oled': oled,
+<<<<<<< HEAD
+=======
+          'libView': libView,
+          'splitWordLanes': splitWordLanes,
+          'laneBySinger': laneBySinger,
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
           'refreshCover': refreshCover,
           'id3v23': id3v23,
           'waveFraction': waveFraction,
@@ -1683,6 +1768,11 @@ class AppState extends ChangeNotifier {
     playerBgOnScroll = true;
     playerBlur = true;
     oled = false;
+<<<<<<< HEAD
+=======
+    splitWordLanes = false;
+    laneBySinger = false;
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     refreshCover = true;
     id3v23 = true;
     waveFraction = 0.55;

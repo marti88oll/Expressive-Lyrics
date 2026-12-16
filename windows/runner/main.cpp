@@ -27,7 +27,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
+<<<<<<< HEAD
   if (!window.Create(L"lyrics_editor", origin, size)) {
+=======
+  if (!window.Create(L"Expressive Lyric Studio", origin, size)) {
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

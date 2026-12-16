@@ -21,7 +21,11 @@ class LyricsEditorApp extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
         builder: (context, _) => MaterialApp(
+<<<<<<< HEAD
           title: 'Lyrics Editor',
+=======
+          title: 'Expressive Lyric Studio',
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
           debugShowCheckedModeBanner: false,
           theme: Ex.theme(Brightness.light),
           darkTheme: Ex.theme(Brightness.dark, oled: app.oled),

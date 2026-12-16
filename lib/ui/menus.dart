@@ -35,8 +35,13 @@ Future<void> showLineMenu(BuildContext context, AppState app, Offset g, int line
     const PopupMenuDivider(),
     mi('words', hasWords ? Icons.timer_off_outlined : Icons.timer_outlined, hasWords ? 'Remove word timing' : 'Enable word timing'),
     if (word >= 0) mi('splitWord', Icons.content_cut, 'Split word…'),
+<<<<<<< HEAD
     if (word >= 0 && app.wordGluedToNext(line, word)) mi('unglue', Icons.space_bar, 'Separate from next word (add space)'),
     if (word >= 0 && word + 1 < l.words.length && !app.wordGluedToNext(line, word)) mi('glue', Icons.link, 'Join with next word (remove space)'),
+=======
+    if (word >= 0 && app.wordGluedToNext(line, word)) mi('unglue', Icons.space_bar, 'Separate from next word'),
+    if (word >= 0 && word + 1 < l.words.length && !app.wordGluedToNext(line, word)) mi('glue', Icons.link, 'Join with next word'),
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     if (app.singersEnabled && !l.isBg && l.voice != 'v1') mi('v1', Icons.person_outline, 'Singer: v1'),
     if (app.singersEnabled && !l.isBg && l.voice != 'v2') mi('v2', Icons.people_outline, 'Singer: v2'),
     if (app.singersEnabled && !l.isBg && l.voice != null) mi('voiceNone', Icons.person_off_outlined, 'Remove singer tag'),

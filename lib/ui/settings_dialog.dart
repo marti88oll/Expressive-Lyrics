@@ -113,6 +113,26 @@ class _General extends StatelessWidget {
             onChanged: app.setId3v23,
           ),
         ]),
+<<<<<<< HEAD
+=======
+        _section(context, 'Waveform lanes', [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Two word lanes'),
+            subtitle: const Text('Words of overlapping lines go to separate lanes. Only changes how things are drawn, never the lyrics or the export.'),
+            value: app.splitWordLanes,
+            onChanged: app.setSplitWordLanes,
+          ),
+          if (app.singersEnabled)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('V1 and V2 in separate lanes'),
+              subtitle: const Text('V2 lines and words get their own lanes, like background vocals. Display only.'),
+              value: app.laneBySinger,
+              onChanged: app.setLaneBySinger,
+            ),
+        ]),
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         _section(context, 'Playback', [
           Text('Rewind / forward step: ${app.seekStepSec} s'),
           Slider(min: 1, max: 30, divisions: 29, value: app.seekStepSec.toDouble(), label: '${app.seekStepSec} s', onChanged: (v) => app.setSeekStep(v.round())),
@@ -125,7 +145,11 @@ class _General extends StatelessWidget {
           ]),
         ]),
         _section(context, 'About', [
+<<<<<<< HEAD
           Text('Lyrics Editor $appVersion'),
+=======
+          Text('Expressive Lyric Studio $appVersion'),
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
           Text('Flutter UI · Rust core (symphonia, lofty, cpal) · Google Sans (OFL)', style: Theme.of(context).textTheme.bodySmall),
         ]),
       ]),

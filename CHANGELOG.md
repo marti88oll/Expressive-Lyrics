@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+<<<<<<< HEAD
+=======
+## [1.0.0] - 2026-12-13
+### Added
+- First stable release, now called Expressive Lyric Studio, with a new logo.
+- Windows installer (per-user, in AppData\Local\Programs by default, folder can be changed, desktop shortcut ticked by default, starts the app when you click Finish) and a portable zip. Both bundle the Visual C++ runtime.
+- Library views: All songs (list with cover art), Albums (grid, with an album page) and Folders (grid you navigate like a file browser, starting from the folders you imported). Cover thumbnails are cached.
+- Editor: selecting a line dims the lines that overlap it and only lets you select the words of the selected line; select the other line to switch.
+- Editor: optional two word lanes, and optional separate lanes for V1 and V2 (like background vocals). Display only, they never change the output.
+
+### Changed
+- Player: one-letter words (like "I") lift and glow like any other word; only the sweep is replaced by a fade-in.
+- The lyrics list in the Editor uses at most three quarters of the width.
+- The menu entries "Join with next word" and "Separate from next word" have shorter names.
+
+### Fixed
+- Background vocals attached to an instrumental (empty) line now appear in the Player during that instrumental gap.
+
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 ## [0.5.1] - 2026-12-09
 ### Added
 - Settings > Player (between Formatting and Shortcuts) with the player options.
@@ -143,7 +162,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First release: Rust core (LRC and enhanced-LRC parsing/export, tag embedding for MP3/FLAC/M4A/OGG/Opus, library scan, cached waveform peaks, pitch-preserving playback 0.25×–1.50×).
 - Flutter UI with Material 3 Expressive styling for Windows and Android.
 
+<<<<<<< HEAD
 [Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.1...HEAD
+=======
+[Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.1...v1.0.0
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 [0.5.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.1...v0.4.2

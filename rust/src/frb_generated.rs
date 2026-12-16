@@ -39,7 +39,11 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
+<<<<<<< HEAD
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 244235726;
+=======
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -9145430;
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 
 // Section: executor
 
@@ -173,6 +177,48 @@ fn wire__crate__api__lyrics__format_timestamp_impl(
         },
     )
 }
+<<<<<<< HEAD
+=======
+fn wire__crate__api__library__get_cover_thumb_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "get_cover_thumb",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_cache_dir = <String>::sse_decode(&mut deserializer);
+            let api_size = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::library::get_cover_thumb(
+                        api_path,
+                        api_cache_dir,
+                        api_size,
+                    ))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 fn wire__crate__api__waveform__get_waveform_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1334,6 +1380,7 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         3 => wire__crate__api__library__export_lyrics_impl(port, ptr, rust_vec_len, data_len),
+<<<<<<< HEAD
         5 => wire__crate__api__waveform__get_waveform_impl(port, ptr, rust_vec_len, data_len),
         6 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__api__library__load_lyrics_impl(port, ptr, rust_vec_len, data_len),
@@ -1342,6 +1389,17 @@ fn pde_ffi_dispatcher_primary_impl(
         23 => wire__crate__api__library__read_cover_art_impl(port, ptr, rust_vec_len, data_len),
         24 => wire__crate__api__library__read_track_info_impl(port, ptr, rust_vec_len, data_len),
         25 => wire__crate__api__library__scan_library_impl(port, ptr, rust_vec_len, data_len),
+=======
+        5 => wire__crate__api__library__get_cover_thumb_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__waveform__get_waveform_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__library__load_lyrics_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__player__player_load_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__player__player_unload_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__library__read_cover_art_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__library__read_track_info_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__library__scan_library_impl(port, ptr, rust_vec_len, data_len),
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         _ => unreachable!(),
     }
 }
@@ -1357,6 +1415,7 @@ fn pde_ffi_dispatcher_sync_impl(
         1 => wire__crate__api__lyrics__default_lrc_style_impl(ptr, rust_vec_len, data_len),
         2 => wire__crate__api__lyrics__export_lrc_text_impl(ptr, rust_vec_len, data_len),
         4 => wire__crate__api__lyrics__format_timestamp_impl(ptr, rust_vec_len, data_len),
+<<<<<<< HEAD
         7 => wire__crate__api__lyrics__line_with_even_words_impl(ptr, rust_vec_len, data_len),
         9 => wire__crate__api__library__lyrics_has_word_timing_impl(ptr, rust_vec_len, data_len),
         10 => wire__crate__api__lyrics__parse_lrc_text_impl(ptr, rust_vec_len, data_len),
@@ -1370,6 +1429,21 @@ fn pde_ffi_dispatcher_sync_impl(
         19 => wire__crate__api__player__player_set_loop_impl(ptr, rust_vec_len, data_len),
         20 => wire__crate__api__player__player_set_speed_impl(ptr, rust_vec_len, data_len),
         22 => wire__crate__api__player__player_waveform_window_impl(ptr, rust_vec_len, data_len),
+=======
+        8 => wire__crate__api__lyrics__line_with_even_words_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__library__lyrics_has_word_timing_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__lyrics__parse_lrc_text_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__lyrics__plain_to_lyrics_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__player__player_clear_loop_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__player__player_is_playing_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__player__player_pause_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__player__player_play_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__player__player_position_ms_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__player__player_seek_ms_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__player__player_set_loop_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__player__player_set_speed_impl(ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__player__player_waveform_window_impl(ptr, rust_vec_len, data_len),
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         _ => unreachable!(),
     }
 }

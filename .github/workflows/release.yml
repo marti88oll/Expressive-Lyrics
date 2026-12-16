@@ -1,0 +1,37 @@
+# Builds the installer and the portable zip on Windows when a version tag (v*) is pushed and attaches them to the release.
+# (Not tested by the author: check the first run in the Actions tab.)
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - name: Build installer and portable zip
+        shell: pwsh
+        run: ./tools/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expressive-lyric-studio-windows
+          path: |
+            dist/*-setup.exe
+            dist/*-portable.zip
+      - name: Attach to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*-setup.exe
+            dist/*-portable.zip

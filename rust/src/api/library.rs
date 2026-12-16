@@ -13,6 +13,14 @@ pub fn read_cover_art(path: String) -> Option<Vec<u8>> {
     tags::read_cover(Path::new(&path))
 }
 
+<<<<<<< HEAD
+=======
+/// Small square cover (JPEG) for lists and grids; cached in `cache_dir`.
+pub fn get_cover_thumb(path: String, cache_dir: String, size: u32) -> Option<Vec<u8>> {
+    crate::cover::cover_thumb(Path::new(&path), Path::new(&cache_dir), size)
+}
+
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 pub fn read_track_info(path: String) -> Result<TrackInfo, String> {
     tags::read_track(Path::new(&path)).map_err(|e| e.to_string())
 }

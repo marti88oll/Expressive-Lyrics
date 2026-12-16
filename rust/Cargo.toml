@@ -15,6 +15,10 @@ flutter_rust_bridge = "=2.13.0"
 cpal = { version = "0.15", optional = true }
 thiserror = "2.0.21"
 walkdir = "2.5.1"
+<<<<<<< HEAD
+=======
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+>>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 lofty = "0.25.5"
 symphonia = { version = "0.5", features = ["mp3", "flac", "isomp4", "aac", "ogg", "vorbis", "wav", "pcm", "alac"] }
 
