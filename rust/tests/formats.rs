@@ -15,26 +15,16 @@ fn tag_roundtrip_all_formats() {
     for ext in ["mp3", "flac", "m4a", "ogg", "opus"] {
         let p = fixture(dir.path(), ext);
         let et = tags::EditableTags { title: Some("T".into()), artist: Some("A".into()), album: Some("Al".into()), album_artist: Some("AA".into()) };
-<<<<<<< HEAD
-        tags::write_tags(&p, Some(&et), Some(text)).unwrap_or_else(|e| panic!("{ext}: {e}"));
-=======
         tags::write_tags(&p, Some(&et), Some(text), Default::default()).unwrap_or_else(|e| panic!("{ext}: {e}"));
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         let info = tags::read_track(&p).unwrap();
         assert_eq!(info.title.as_deref(), Some("T"), "{ext}");
         assert_eq!(info.album_artist.as_deref(), Some("AA"), "{ext}");
         assert_eq!(info.embedded_lyrics.as_deref().map(str::trim), Some(text.trim()), "{ext}");
         assert!(info.duration_ms > 1000, "{ext}");
         // lyrics survive a tags-only edit; empty string removes them
-<<<<<<< HEAD
-        tags::write_tags(&p, Some(&et), None).unwrap();
-        assert!(tags::read_track(&p).unwrap().embedded_lyrics.is_some(), "{ext}");
-        tags::write_tags(&p, Some(&et), Some("")).unwrap();
-=======
         tags::write_tags(&p, Some(&et), None, Default::default()).unwrap();
         assert!(tags::read_track(&p).unwrap().embedded_lyrics.is_some(), "{ext}");
         tags::write_tags(&p, Some(&et), Some(""), Default::default()).unwrap();
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         assert!(tags::read_track(&p).unwrap().embedded_lyrics.is_none(), "{ext}");
         // no temp files left behind
         assert!(std::fs::read_dir(dir.path()).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().contains("lyrics-tmp")));
@@ -63,11 +53,7 @@ fn malformed_files_do_not_panic() {
         std::fs::write(&p, b"this is not audio at all").unwrap();
         assert!(tags::read_track(&p).is_err());
         assert!(audio::decode_file(&p).is_err());
-<<<<<<< HEAD
-        assert!(tags::write_tags(&p, None, Some("x")).is_err());
-=======
         assert!(tags::write_tags(&p, None, Some("x"), Default::default()).is_err());
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         assert_eq!(std::fs::read(&p).unwrap(), b"this is not audio at all");
     }
     let r = scan::scan_paths(&[dir.path().to_string_lossy().into_owned()]);
@@ -82,11 +68,7 @@ fn readonly_and_sidecar() {
     let mut perm = std::fs::metadata(&p).unwrap().permissions();
     perm.set_readonly(true);
     std::fs::set_permissions(&p, perm.clone()).unwrap();
-<<<<<<< HEAD
-    let err = tags::write_tags(&p, None, Some("x")).unwrap_err();
-=======
     let err = tags::write_tags(&p, None, Some("x"), Default::default()).unwrap_err();
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     assert!(matches!(err, rust_lib_lyrics_editor::error::LyricsError::ReadOnly(_)));
     #[allow(clippy::permissions_set_readonly_false)]
     perm.set_readonly(false);
@@ -98,8 +80,6 @@ fn readonly_and_sidecar() {
     assert_eq!(r.tracks.len(), 1);
     assert!(r.tracks[0].has_lrc_sidecar);
 }
-<<<<<<< HEAD
-=======
 
 #[test]
 fn cover_is_rewritten_as_id3v23_with_jpeg_mime() {
@@ -156,4 +136,3 @@ fn cover_thumbnails_are_cached() {
     assert!(rust_lib_lyrics_editor::cover::cover_thumb(&flac, &cache, 48).is_none());
     assert!(rust_lib_lyrics_editor::cover::cover_thumb(&flac, &cache, 48).is_none()); // negative cache
 }
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)

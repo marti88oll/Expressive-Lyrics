@@ -19,6 +19,17 @@ Future<ScanResult> scanLibrary({required List<String> paths}) =>
 Future<Uint8List?> readCoverArt({required String path}) =>
     RustLib.instance.api.crateApiLibraryReadCoverArt(path: path);
 
+/// Small square cover (JPEG) for lists and grids; cached in `cache_dir`.
+Future<Uint8List?> getCoverThumb({
+  required String path,
+  required String cacheDir,
+  required int size,
+}) => RustLib.instance.api.crateApiLibraryGetCoverThumb(
+  path: path,
+  cacheDir: cacheDir,
+  size: size,
+);
+
 Future<TrackInfo> readTrackInfo({required String path}) =>
     RustLib.instance.api.crateApiLibraryReadTrackInfo(path: path);
 
