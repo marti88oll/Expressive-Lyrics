@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 
 import '../state/app_state.dart';
 import '../theme/expressive.dart';
 import 'dialogs.dart';
+import 'lyrics_text_pane.dart';
 import 'menus.dart';
 import 'suggest_field.dart';
 
@@ -20,16 +23,19 @@ class LyricsPanel extends StatelessWidget {
         Row(children: [
           Text('Lyrics', style: Theme.of(context).textTheme.titleMedium),
           const Spacer(),
-          TextButton.icon(onPressed: () => showLyricsTextDialog(context, app), icon: const Icon(Icons.article_outlined, size: 18), label: const Text('Text view')),
-          TextButton.icon(onPressed: app.addLineAtPlayhead, icon: const Icon(Icons.add, size: 18), label: const Text('Add line')),
-          if (!app.autoSort) TextButton.icon(onPressed: app.sortByTime, icon: const Icon(Icons.sort, size: 18), label: const Text('Sort by time')),
+          TextButton.icon(onPressed: app.addLineAtPlayhead, icon: const Icon(Symbols.add_rounded, size: 18), label: const Text('Add line')),
+          if (!app.autoSort) TextButton.icon(onPressed: app.sortByTime, icon: const Icon(Symbols.sort_rounded, size: 18), label: const Text('Sort by time')),
           PopupMenuButton<String>(
             tooltip: 'More',
-            icon: const Icon(Icons.more_horiz),
+            icon: const Icon(Symbols.more_horiz_rounded),
             onSelected: (v) {
               switch (v) {
                 case 'import':
                   showImportTextDialog(context, app);
+                case 'importLrc':
+                  app.importLrcFile();
+                case 'copyFmt':
+                  app.copyFormattedLyrics();
                 case 'allWords':
                   app.enableWordsAll();
                 case 'noWords':
@@ -37,38 +43,32 @@ class LyricsPanel extends StatelessWidget {
               }
             },
             itemBuilder: (_) => [
-              mi('import', Icons.content_paste, 'Import text…'),
-              mi('allWords', Icons.timer_outlined, 'Enable word timing for all lines'),
-              mi('noWords', Icons.timer_off_outlined, 'Remove word timing from all lines'),
+              mi('import', Symbols.content_paste_rounded, 'Import text…'),
+              mi('importLrc', Symbols.file_open_rounded, 'Import LRC file…'),
+              mi('copyFmt', Symbols.content_copy_rounded, 'Copy formatted vocals'),
+              const PopupMenuDivider(),
+              mi('allWords', Symbols.timer_rounded, 'Enable word timing for all lines'),
+              mi('noWords', Symbols.timer_off_rounded, 'Remove word timing from all lines'),
             ],
           ),
         ]),
         const SizedBox(height: 4),
         Expanded(
-          child: app.lines.isEmpty
-              ? Center(child: Text('No lyrics yet — use “More > Import text”, or right-click the waveform to add lines.', style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center))
-<<<<<<< HEAD
-              : ReorderableListView.builder(
-                  buildDefaultDragHandles: false,
-                  itemCount: app.lines.length,
-                  onReorder: app.reorder,
-                  itemBuilder: (context, i) => _LineRow(key: ValueKey(app.lines[i].id), app: app, index: i),
-=======
-              : Align(
-                  alignment: Alignment.topLeft,
-                  // no lyric is that long: rows use 3/4 of the width at most
-                  child: FractionallySizedBox(
-                    widthFactor: 0.75,
-                    heightFactor: 1,
-                    child: ReorderableListView.builder(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              flex: 5,
+              child: app.lines.isEmpty
+                  ? Center(child: Text('No lyrics yet — use “More > Import text”, or right-click the waveform to add lines.', style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center))
+                  : ReorderableListView.builder(
                       buildDefaultDragHandles: false,
                       itemCount: app.lines.length,
                       onReorder: app.reorder,
                       itemBuilder: (context, i) => _LineRow(key: ValueKey(app.lines[i].id), app: app, index: i),
                     ),
-                  ),
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
-                ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(flex: 4, child: Padding(padding: const EdgeInsets.only(bottom: 2), child: LyricsTextPane(app: app))),
+          ]),
         ),
       ]),
     );
@@ -130,8 +130,10 @@ class _LineRowState extends State<_LineRow> {
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
           builder: (context, v, child) => Opacity(opacity: v, child: Align(heightFactor: v, alignment: Alignment.topCenter, child: child)),
-          child: GestureDetector(
-          onSecondaryTapUp: (d) => showLineMenu(context, app, d.globalPosition, i),
+          child: Listener(
+          onPointerDown: (e) {
+            if (e.buttons == kSecondaryMouseButton) showLineMenu(context, app, e.position, i, field: _c);
+          },
           child: Container(
             margin: EdgeInsets.fromLTRB(l.isBg ? 36 : 0, 2, 0, 2),
             decoration: BoxDecoration(
@@ -140,7 +142,7 @@ class _LineRowState extends State<_LineRow> {
               border: selected ? Border.all(color: Ex.accent, width: 1.5) : null,
             ),
             child: Row(children: [
-              ReorderableDragStartListener(index: i, child: const Padding(padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10), child: Icon(Icons.drag_indicator, size: 20))),
+              ReorderableDragStartListener(index: i, child: const Padding(padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10), child: Icon(Symbols.drag_indicator_rounded, size: 20))),
               SizedBox(
                 width: 84,
                 child: TextButton(onPressed: () => _clickRow(i, l.startMs), child: Text(l.startMs == null ? '--:--.--' : fmtTs(l.startMs!))),
@@ -151,6 +153,7 @@ class _LineRowState extends State<_LineRow> {
                   controller: _c,
                   focusNode: _f,
                   excludeLine: i,
+                  noToolbar: true,
                   onTap: () {
                     if (!HardwareKeyboard.instance.isControlPressed && !HardwareKeyboard.instance.isShiftPressed) app.select(i);
                   },
@@ -161,10 +164,10 @@ class _LineRowState extends State<_LineRow> {
               ),
               if (l.isBg) const Padding(padding: EdgeInsets.only(right: 6), child: Chip(label: Text('bg'), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero)),
               if (app.singersEnabled && l.voice != null) Padding(padding: const EdgeInsets.only(right: 6), child: Chip(label: Text(l.voice!), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero)),
-              if (l.words.isNotEmpty) Tooltip(message: 'Word timing on', child: Icon(Icons.timer_outlined, size: 18, color: cs.primary)),
+              if (l.words.isNotEmpty) Tooltip(message: 'Word timing on', child: Icon(Symbols.timer_rounded, size: 18, color: cs.primary)),
               Builder(
                 builder: (ctx) => IconButton(
-                  icon: const Icon(Icons.more_vert, size: 20),
+                  icon: const Icon(Symbols.more_vert_rounded, size: 20),
                   onPressed: () {
                     final box = ctx.findRenderObject() as RenderBox;
                     showLineMenu(ctx, app, box.localToGlobal(Offset(0, box.size.height)), i);

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../palette.dart';
 import '../src/rust/tags.dart';
@@ -43,7 +44,7 @@ class PlayerPane extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('Open a song to preview its lyrics', style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 16),
-              ExButton(label: 'Go to Library', icon: Icons.library_music_outlined, onPressed: () => app.setTab(0)),
+              ExButton(label: 'Go to Library', icon: Symbols.library_music_rounded, onPressed: () => app.setTab(0)),
             ]),
           );
         }
@@ -207,7 +208,7 @@ class _Cover extends StatelessWidget {
           borderRadius: BorderRadius.circular(28),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 40, offset: const Offset(0, 18))],
         ),
-        child: app.cover != null ? Image.memory(app.cover!, fit: BoxFit.cover, gaplessPlayback: true) : Center(child: Icon(Icons.music_note_rounded, size: 64, color: cs.onSurfaceVariant)),
+        child: app.cover != null ? Image.memory(app.cover!, fit: BoxFit.cover, gaplessPlayback: true) : Center(child: Icon(Symbols.music_note_rounded, size: 64, color: cs.onSurfaceVariant)),
       ),
     );
   }
@@ -294,9 +295,9 @@ class _Buttons extends StatelessWidget {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _PressButton(tooltip: 'Loop song', width: 52, height: 52, radius: 26, color: app.songLoop ? cs.primary : Colors.white.withValues(alpha: 0.08), onTap: () => app.setSongLoop(!app.songLoop), child: Icon(Icons.repeat_rounded, color: app.songLoop ? cs.onPrimary : Colors.white70)),
+        _PressButton(tooltip: 'Loop song', width: 52, height: 52, radius: 26, color: app.songLoop ? cs.primary : Colors.white.withValues(alpha: 0.08), onTap: () => app.setSongLoop(!app.songLoop), child: Icon(Symbols.repeat_rounded, color: app.songLoop ? cs.onPrimary : Colors.white70)),
         const SizedBox(width: 10),
-        _PressButton(tooltip: 'Back $step s', width: 76, height: 64, radius: 22, color: tonal, onTap: () => app.seekBy(-step * 1000), child: _SeekIcon(icon: Icons.fast_rewind_rounded, label: '$step')),
+        _PressButton(tooltip: 'Back $step s', width: 76, height: 64, radius: 22, color: tonal, onTap: () => app.seekBy(-step * 1000), child: _SeekIcon(icon: Symbols.fast_rewind_rounded, label: '$step')),
         const SizedBox(width: 10),
         _PressButton(
           tooltip: app.playing ? 'Pause' : 'Play',
@@ -308,11 +309,11 @@ class _Buttons extends StatelessWidget {
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
             transitionBuilder: (c, a) => ScaleTransition(scale: a, child: RotationTransition(turns: Tween<double>(begin: 0.85, end: 1).animate(a), child: c)),
-            child: Icon(app.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(app.playing), size: 40, color: cs.onPrimaryContainer),
+            child: Icon(app.playing ? Symbols.pause_rounded : Symbols.play_arrow_rounded, key: ValueKey(app.playing), size: 40, color: cs.onPrimaryContainer),
           ),
         ),
         const SizedBox(width: 10),
-        _PressButton(tooltip: 'Forward $step s', width: 76, height: 64, radius: 22, color: tonal, onTap: () => app.seekBy(step * 1000), child: _SeekIcon(icon: Icons.fast_forward_rounded, label: '$step')),
+        _PressButton(tooltip: 'Forward $step s', width: 76, height: 64, radius: 22, color: tonal, onTap: () => app.seekBy(step * 1000), child: _SeekIcon(icon: Symbols.fast_forward_rounded, label: '$step')),
       ]),
     );
   }

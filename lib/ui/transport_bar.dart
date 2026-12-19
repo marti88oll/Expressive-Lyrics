@@ -1,6 +1,7 @@
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../state/app_state.dart';
 import '../theme/expressive.dart';
@@ -20,18 +21,18 @@ class TransportBar extends StatelessWidget {
           duration: Ex.medium,
           curve: Ex.spring,
           decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(app.playing ? 18 : 30)),
-          child: IconButton(iconSize: 30, color: cs.onPrimary, tooltip: 'Play / pause (Space)', onPressed: app.togglePlay, icon: Icon(app.playing ? Icons.pause : Icons.play_arrow)),
+          child: IconButton(iconSize: 30, color: cs.onPrimary, tooltip: 'Play / pause (Space)', onPressed: app.togglePlay, icon: Icon(app.playing ? Symbols.pause_rounded : Symbols.play_arrow_rounded)),
         ),
-        IconButton(onPressed: () => app.seekBy(-app.seekStepSec * 1000), icon: const Icon(Icons.fast_rewind), tooltip: 'Back ${app.seekStepSec} s (←)'),
-        IconButton(onPressed: () => app.seekBy(app.seekStepSec * 1000), icon: const Icon(Icons.fast_forward), tooltip: 'Forward ${app.seekStepSec} s (→)'),
+        IconButton(onPressed: () => app.seekBy(-app.seekStepSec * 1000), icon: const Icon(Symbols.fast_rewind_rounded), tooltip: 'Back ${app.seekStepSec} s (←)'),
+        IconButton(onPressed: () => app.seekBy(app.seekStepSec * 1000), icon: const Icon(Symbols.fast_forward_rounded), tooltip: 'Forward ${app.seekStepSec} s (→)'),
         ValueListenableBuilder<int>(
           valueListenable: app.pos,
           builder: (_, p, __) => Text('${fmtTs(p)} / ${fmtTs(app.durationMs)}', style: tt.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
         ),
-        ExButton(label: 'Stamp (T)', icon: Icons.touch_app, onPressed: app.tapStamp),
-        ExButton(label: 'Loop', icon: Icons.repeat, selected: app.loopOn, tonal: false, onPressed: app.toggleLoop),
+        ExButton(label: 'Stamp (T)', icon: Symbols.touch_app_rounded, onPressed: app.tapStamp),
+        ExButton(label: 'Loop', icon: Symbols.repeat_rounded, selected: app.loopOn, tonal: false, onPressed: app.toggleLoop),
         MenuAnchor(
-          builder: (context, ctl, _) => ExButton(label: '${app.speed.toStringAsFixed(2)}×', icon: Icons.speed, tonal: false, onPressed: () => ctl.isOpen ? ctl.close() : ctl.open()),
+          builder: (context, ctl, _) => ExButton(label: '${app.speed.toStringAsFixed(2)}×', icon: Symbols.speed_rounded, tonal: false, onPressed: () => ctl.isOpen ? ctl.close() : ctl.open()),
           menuChildren: [SpeedPanel(app: app)],
         ),
       ]),

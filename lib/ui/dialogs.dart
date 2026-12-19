@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/services.dart';
 
 import '../src/rust/api/lyrics.dart';
@@ -30,7 +31,7 @@ Future<void> showImportTextDialog(BuildContext context, AppState app) async {
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Import plain text lyrics'),
-      content: SizedBox(width: 520, child: TextField(controller: c, maxLines: 14, autofocus: true, decoration: const InputDecoration(hintText: 'One lyric line per row — or paste an LRC (timestamps and v1:/v2: tags are detected)'))),
+      content: SizedBox(width: 520, child: TextField(controller: c, maxLines: 14, autofocus: true, decoration: const InputDecoration(hintText: 'One lyric line per row — or paste formatted lyrics: [mm:ss.xx] line stamps, <mm:ss.xx> word tags, v1:/v2: and [bg:] are detected'))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Import')),
@@ -108,7 +109,7 @@ Future<void> showExportDialog(BuildContext context, AppState app) {
                 Row(children: [
                   Expanded(child: Text(app.sidecarDir ?? 'Next to the audio file', maxLines: 2, overflow: TextOverflow.ellipsis)),
                   TextButton(onPressed: app.pickSidecarDir, child: const Text('Choose folder')),
-                  if (app.sidecarDir != null) IconButton(onPressed: app.clearSidecarDir, icon: const Icon(Icons.close)),
+                  if (app.sidecarDir != null) IconButton(onPressed: app.clearSidecarDir, icon: const Icon(Symbols.close_rounded)),
                 ]),
               ],
               SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Also write edited metadata'), value: app.writeMetadata, onChanged: (v) => app.setExport(writeMetadata: v)),
@@ -125,7 +126,7 @@ Future<void> showExportDialog(BuildContext context, AppState app) {
           ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
           FilledButton.icon(
-            icon: const Icon(Icons.save_alt),
+            icon: const Icon(Symbols.download_rounded),
             label: const Text('Export now'),
             onPressed: () {
               Navigator.pop(ctx);
@@ -174,7 +175,7 @@ class _LyricsTextViewState extends State<_LyricsTextView> {
             Row(children: [
               Text('Lyrics as text', style: Theme.of(context).textTheme.headlineMedium),
               const Spacer(),
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Symbols.close_rounded)),
             ]),
             const SizedBox(height: 8),
             ExButtonGroup<LrcFormat>(items: const [(LrcFormat.enhanced, 'Word-level'), (LrcFormat.lines, 'Line-level'), (LrcFormat.plain, 'Plain text')], value: _fmt, onChanged: (v) => setState(() => _fmt = v), compact: false),
@@ -196,7 +197,7 @@ class _LyricsTextViewState extends State<_LyricsTextView> {
               Text('${text.isEmpty ? 0 : text.split('\n').length} lines', style: Theme.of(context).textTheme.bodySmall),
               const Spacer(),
               FilledButton.icon(
-                icon: const Icon(Icons.copy),
+                icon: const Icon(Symbols.content_copy_rounded),
                 label: const Text('Copy'),
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: text));

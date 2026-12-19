@@ -16,17 +16,10 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-<<<<<<< HEAD
-version: 0.5.1+8
+version: 1.1.0+10
 
 environment:
   sdk: ^3.14.0
-=======
-version: 1.0.0+9
-
-environment:
-  sdk: ^3.14.3
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -48,6 +41,7 @@ dependencies:
   file_picker: 8.1.0
   path_provider: ^2.1.6
   desktop_drop: ^0.8.4
+  material_symbols_icons: ^4.2960.0
 
 dev_dependencies:
   flutter_test:
@@ -109,12 +103,10 @@ flutter:
   # see https://flutter.dev/to/font-from-package
 
 
-<<<<<<< HEAD
 
 
 
 
 
 
-=======
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
+

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 /// Material 3 Expressive tokens, isolated so every platform uses the same values.
 class Ex {
@@ -164,7 +165,7 @@ class ExSplitButton<T> extends StatelessWidget {
           color: cs.primary,
           child: PopupMenuButton<T>(
             tooltip: 'More export options',
-            icon: Icon(Icons.keyboard_arrow_down, color: cs.onPrimary),
+            icon: Icon(Symbols.keyboard_arrow_down_rounded, color: cs.onPrimary),
             itemBuilder: (_) => menuItems,
             onSelected: onMenu,
           ),

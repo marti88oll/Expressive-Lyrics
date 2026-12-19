@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../changelog.dart';
 import '../src/rust/api/lyrics.dart';
@@ -25,13 +26,14 @@ class _SettingsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = <(String, Widget)>[
-      ('General', _General(app: app)),
-      ('Formatting', _Formatting(app: app)),
-      ('Player', _PlayerSettings(app: app)),
-      ('Shortcuts', _Shortcuts(app: app)),
-      ('Changelog', const _Changelog()),
+    final tabs = <(String, IconData, Widget)>[
+      ('General', Symbols.tune_rounded, _General(app: app)),
+      ('Formatting', Symbols.text_fields_rounded, _Formatting(app: app)),
+      ('Player', Symbols.lyrics_rounded, _PlayerSettings(app: app)),
+      ('Shortcuts', Symbols.keyboard_rounded, _Shortcuts(app: app)),
+      ('Changelog', Symbols.history_rounded, const _Changelog()),
     ];
+    final cs = Theme.of(context).colorScheme;
     return DefaultTabController(
       length: tabs.length,
       initialIndex: initial.clamp(0, tabs.length - 1).toInt(),
@@ -39,26 +41,79 @@ class _SettingsView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 12, 0),
           child: Row(children: [
+            Icon(Symbols.settings_rounded, color: cs.primary, size: 28),
+            const SizedBox(width: 12),
             Text('Settings', style: Theme.of(context).textTheme.headlineMedium),
             const Spacer(),
-            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Symbols.close_rounded)),
           ]),
         ),
-        TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in tabs) Tab(text: t.$1)]),
-        Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            dividerColor: Colors.transparent,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicator: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(100)),
+            labelColor: cs.onSecondaryContainer,
+            unselectedLabelColor: cs.onSurfaceVariant,
+            splashBorderRadius: BorderRadius.circular(100),
+            tabs: [
+              for (final t in tabs)
+                Tab(height: 40, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(t.$2, size: 18), const SizedBox(width: 8), Text(t.$1)])),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(child: TabBarView(children: [for (final t in tabs) t.$3])),
       ]),
     );
   }
 }
 
-Widget _section(BuildContext context, String title, List<Widget> children) => Padding(
-      padding: const EdgeInsets.only(bottom: 22),
+const Map<String, IconData> _sectionIcons = {
+  'Appearance': Symbols.palette_rounded,
+  'Editing': Symbols.edit_rounded,
+  'Waveform': Symbols.graphic_eq_rounded,
+  'Saving': Symbols.save_rounded,
+  'Waveform lanes': Symbols.view_agenda_rounded,
+  'Playback': Symbols.play_circle_rounded,
+  'Maintenance': Symbols.build_rounded,
+  'About': Symbols.info_rounded,
+  'Word end times (editing)': Symbols.straighten_rounded,
+  'Preview': Symbols.visibility_rounded,
+  'Background': Symbols.wallpaper_rounded,
+  'Lyrics': Symbols.lyrics_rounded,
+  'Background vocals': Symbols.queue_music_rounded,
+};
+
+/// A settings group: rounded card with an icon pill and a title.
+Widget _section(BuildContext context, String title, List<Widget> children) {
+  final cs = Theme.of(context).colorScheme;
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+      decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(28)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        Row(children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(18)),
+            child: Icon(_sectionIcons[title] ?? Symbols.tune_rounded, size: 20, color: cs.onSecondaryContainer),
+          ),
+          const SizedBox(width: 12),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ]),
+        const SizedBox(height: 10),
         ...children,
       ]),
-    );
+    ),
+  );
+}
 
 class _General extends StatelessWidget {
   const _General({required this.app});
@@ -113,8 +168,6 @@ class _General extends StatelessWidget {
             onChanged: app.setId3v23,
           ),
         ]),
-<<<<<<< HEAD
-=======
         _section(context, 'Waveform lanes', [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -132,24 +185,19 @@ class _General extends StatelessWidget {
               onChanged: app.setLaneBySinger,
             ),
         ]),
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         _section(context, 'Playback', [
           Text('Rewind / forward step: ${app.seekStepSec} s'),
           Slider(min: 1, max: 30, divisions: 29, value: app.seekStepSec.toDouble(), label: '${app.seekStepSec} s', onChanged: (v) => app.setSeekStep(v.round())),
         ]),
         _section(context, 'Maintenance', [
           Wrap(spacing: 8, runSpacing: 8, children: [
-            ExButton(label: 'Clear waveform cache', icon: Icons.cleaning_services_outlined, tonal: false, onPressed: app.clearWaveformCache),
-            ExButton(label: 'Rescan library', icon: Icons.refresh, tonal: false, onPressed: app.roots.isEmpty ? null : app.rescan),
-            ExButton(label: 'Reset settings', icon: Icons.restore, tonal: false, onPressed: app.resetSettings),
+            ExButton(label: 'Clear waveform cache', icon: Symbols.cleaning_services_rounded, tonal: false, onPressed: app.clearWaveformCache),
+            ExButton(label: 'Rescan library', icon: Symbols.refresh_rounded, tonal: false, onPressed: app.roots.isEmpty ? null : app.rescan),
+            ExButton(label: 'Reset settings', icon: Symbols.history_rounded, tonal: false, onPressed: app.resetSettings),
           ]),
         ]),
         _section(context, 'About', [
-<<<<<<< HEAD
-          Text('Lyrics Editor $appVersion'),
-=======
           Text('Expressive Lyric Studio $appVersion'),
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
           Text('Flutter UI · Rust core (symphonia, lofty, cpal) · Google Sans (OFL)', style: Theme.of(context).textTheme.bodySmall),
         ]),
       ]),
@@ -250,8 +298,8 @@ class _Formatting extends StatelessWidget {
             ),
             if (app.showWordEnds)
               Wrap(spacing: 8, runSpacing: 8, children: [
-                ExButton(label: 'Fill missing ends', icon: Icons.straighten, tonal: false, onPressed: app.current == null ? null : app.fillWordEnds),
-                ExButton(label: 'Clear all ends', icon: Icons.clear_all, tonal: false, onPressed: app.current == null ? null : app.clearWordEnds),
+                ExButton(label: 'Fill missing ends', icon: Symbols.straighten_rounded, tonal: false, onPressed: app.current == null ? null : app.fillWordEnds),
+                ExButton(label: 'Clear all ends', icon: Symbols.clear_all_rounded, tonal: false, onPressed: app.current == null ? null : app.clearWordEnds),
               ]),
           ]),
           _section(context, 'Preview', [
@@ -350,6 +398,8 @@ class _Shortcuts extends StatelessWidget {
       ('Ctrl + click', 'Add / remove a line or word from the selection'),
       ('Shift + click', 'Select a range (from the last clicked item)'),
       ('Alt + drag', 'Pick up a copy of the selected lines (or words) and drop it elsewhere; the timing between their words is kept'),
+      ('Drag on empty lane space', 'Rubber-band box: selects every line or word block it touches (Ctrl / Shift keeps the current selection)'),
+      ('Drag on the waveform', 'Scroll the waveform'),
       ('Left-drag a block', 'Retime it (all selected items move together; right edge = word end, when enabled)'),
       ('Double-click a block', 'Rename it'),
       ('Right-click', 'Quick actions for a word, a line, a song or empty waveform'),

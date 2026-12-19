@@ -1,5 +1,6 @@
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/services.dart';
 
 import '../state/app_state.dart';
@@ -196,13 +197,13 @@ class _TopBar extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(width: 16),
-                IconButton(tooltip: 'Undo (Ctrl+Z)', onPressed: app.canUndo ? app.undo : null, icon: const Icon(Icons.undo)),
-                IconButton(tooltip: 'Redo (Ctrl+Y)', onPressed: app.canRedo ? app.redo : null, icon: const Icon(Icons.redo)),
-                IconButton(tooltip: 'Edit metadata', onPressed: () => showMetadataDialog(context, app), icon: const Icon(Icons.sell_outlined)),
+                IconButton(tooltip: 'Undo (Ctrl+Z)', onPressed: app.canUndo ? app.undo : null, icon: const Icon(Symbols.undo_rounded)),
+                IconButton(tooltip: 'Redo (Ctrl+Y)', onPressed: app.canRedo ? app.redo : null, icon: const Icon(Symbols.redo_rounded)),
+                IconButton(tooltip: 'Edit metadata', onPressed: () => showMetadataDialog(context, app), icon: const Icon(Symbols.sell_rounded)),
                 const SizedBox(width: 8),
                 ExSplitButton<String>(
                   label: 'Export',
-                  icon: Icons.save_alt,
+                  icon: Symbols.download_rounded,
                   onPressed: app.export,
                   menuItems: const [
                     PopupMenuItem(value: 'both', child: Text('Embed + .lrc now')),
@@ -222,7 +223,7 @@ class _TopBar extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: 8),
-              IconButton(tooltip: 'Settings', onPressed: () => showSettingsDialog(context, app), icon: const Icon(Icons.settings_outlined)),
+              IconButton(tooltip: 'Settings', onPressed: () => showSettingsDialog(context, app), icon: const Icon(Symbols.settings_rounded)),
             ]),
           ),
         );

@@ -1,19 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
-<<<<<<< HEAD
-import '../state/app_state.dart';
-import '../theme/expressive.dart';
-import 'menus.dart';
-
-/// Dedicated tab: search, add folders/files (or drag & drop anywhere), open tracks.
-class LibraryPane extends StatelessWidget {
-  const LibraryPane({super.key, required this.app});
-  final AppState app;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-=======
 import '../src/rust/tags.dart';
 import '../state/app_state.dart';
 import '../theme/expressive.dart';
@@ -68,69 +55,12 @@ class _LibraryPaneState extends State<LibraryPane> {
 
   @override
   Widget build(BuildContext context) {
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
         final list = app.filtered;
         return Center(
           child: ConstrainedBox(
-<<<<<<< HEAD
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: Column(children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Row(children: [
-                  Expanded(
-                    child: TextField(
-                      onChanged: app.setQuery,
-                      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                      decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search ${app.tracks.length} songs', border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none)),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  ExButton(label: 'Folder', icon: Icons.folder_open, onPressed: app.addFolder),
-                  const SizedBox(width: 8),
-                  ExButton(label: 'Files', icon: Icons.audio_file, onPressed: app.addFiles, tonal: false),
-                ]),
-              ),
-              if (app.scanning) const LinearProgressIndicator(),
-              Expanded(
-                child: app.tracks.isEmpty
-                    ? Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.library_music_outlined, size: 56, color: cs.onSurfaceVariant),
-                          const SizedBox(height: 12),
-                          Text('Drop songs or folders here', style: Theme.of(context).textTheme.headlineMedium),
-                          const SizedBox(height: 4),
-                          Text('MP3 · FLAC · M4A/AAC · OGG · Opus', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: cs.onSurfaceVariant)),
-                        ]),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        itemCount: list.length,
-                        itemBuilder: (context, i) {
-                          final t = list[i];
-                          final sel = app.current?.path == t.path;
-                          return GestureDetector(
-                            onSecondaryTapUp: (d) => showTrackMenu(context, app, d.globalPosition, t),
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(vertical: 2),
-                              decoration: BoxDecoration(color: sel ? cs.primaryContainer : cs.surfaceContainer, borderRadius: BorderRadius.circular(20)),
-                              child: ListTile(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                                title: Text(t.title ?? t.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                subtitle: Text([t.artist, t.album].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  if (t.embeddedLyrics != null) const Tooltip(message: 'Embedded lyrics', child: Icon(Icons.lyrics_outlined, size: 20)),
-                                  if (t.hasLrcSidecar) const Padding(padding: EdgeInsets.only(left: 8), child: Tooltip(message: '.lrc file', child: Icon(Icons.description_outlined, size: 20))),
-                                ]),
-                                onTap: () => app.openTrack(t),
-                              ),
-                            ),
-                          );
-                        },
-=======
             constraints: const BoxConstraints(maxWidth: 1100),
             child: Column(children: [
               _header(context),
@@ -141,12 +71,11 @@ class _LibraryPaneState extends State<LibraryPane> {
                     : AnimatedSwitcher(
                         duration: const Duration(milliseconds: 220),
                         child: KeyedSubtree(key: ValueKey('${app.libView}|$_album|$_folder'), child: _body(context, list)),
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
                       ),
               ),
               if (app.scanErrors.isNotEmpty)
                 TextButton.icon(
-                  icon: const Icon(Icons.warning_amber),
+                  icon: const Icon(Symbols.warning_rounded),
                   label: Text('${app.scanErrors.length} files could not be read'),
                   onPressed: () => showDialog<void>(
                     context: context,
@@ -163,8 +92,6 @@ class _LibraryPaneState extends State<LibraryPane> {
       },
     );
   }
-<<<<<<< HEAD
-=======
 
   Widget _header(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -174,13 +101,13 @@ class _LibraryPaneState extends State<LibraryPane> {
               child: TextField(
                 onChanged: app.setQuery,
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search ${app.tracks.length} songs', border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none)),
+                decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: 'Search ${app.tracks.length} songs', border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none)),
               ),
             ),
             const SizedBox(width: 12),
-            ExButton(label: 'Folder', icon: Icons.folder_open, onPressed: app.addFolder),
+            ExButton(label: 'Folder', icon: Symbols.folder_open_rounded, onPressed: app.addFolder),
             const SizedBox(width: 8),
-            ExButton(label: 'Files', icon: Icons.audio_file, onPressed: app.addFiles, tonal: false),
+            ExButton(label: 'Files', icon: Symbols.audio_file_rounded, onPressed: app.addFiles, tonal: false),
           ]),
           const SizedBox(height: 10),
           Align(
@@ -205,7 +132,7 @@ class _LibraryPaneState extends State<LibraryPane> {
     final cs = Theme.of(context).colorScheme;
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.library_music_outlined, size: 56, color: cs.onSurfaceVariant),
+        Icon(Symbols.library_music_rounded, size: 56, color: cs.onSurfaceVariant),
         const SizedBox(height: 12),
         Text('Drop songs or folders here', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 4),
@@ -245,8 +172,8 @@ class _LibraryPaneState extends State<LibraryPane> {
               title: Text(t.title ?? t.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text([t.artist, t.album].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (t.embeddedLyrics != null) const Tooltip(message: 'Embedded lyrics', child: Icon(Icons.lyrics_outlined, size: 20)),
-                if (t.hasLrcSidecar) const Padding(padding: EdgeInsets.only(left: 8), child: Tooltip(message: '.lrc file', child: Icon(Icons.description_outlined, size: 20))),
+                if (t.embeddedLyrics != null) const Tooltip(message: 'Embedded lyrics', child: Icon(Symbols.lyrics_rounded, size: 20)),
+                if (t.hasLrcSidecar) const Padding(padding: EdgeInsets.only(left: 8), child: Tooltip(message: '.lrc file', child: Icon(Symbols.description_rounded, size: 20))),
               ]),
               onTap: () => _open(t),
             ),
@@ -285,7 +212,7 @@ class _LibraryPaneState extends State<LibraryPane> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
         child: Row(children: [
-          IconButton.filledTonal(onPressed: () => setState(() => _album = null), icon: const Icon(Icons.arrow_back)),
+          IconButton.filledTonal(onPressed: () => setState(() => _album = null), icon: const Icon(Symbols.arrow_back_rounded)),
           const SizedBox(width: 14),
           SizedBox(width: 84, height: 84, child: CoverImage(app: app, path: a.tracks.first.path, radius: 18, iconSize: 36)),
           const SizedBox(width: 16),
@@ -357,7 +284,7 @@ class _LibraryPaneState extends State<LibraryPane> {
                 onTap: () => setState(() => _folder = f.$1),
                 visual: Container(
                   decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(22)),
-                  child: Icon(Icons.folder_rounded, size: 84, color: cs.onSecondaryContainer),
+                  child: Icon(Symbols.folder_rounded, size: 84, color: cs.onSecondaryContainer),
                 ),
               );
             }
@@ -397,14 +324,14 @@ class _LibraryPaneState extends State<LibraryPane> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       child: Row(children: [
-        IconButton.filledTonal(tooltip: 'Up', onPressed: () => setState(() => _folder = parent()), icon: const Icon(Icons.arrow_upward)),
+        IconButton.filledTonal(tooltip: 'Up', onPressed: () => setState(() => _folder = parent()), icon: const Icon(Symbols.arrow_upward_rounded)),
         const SizedBox(width: 8),
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
               for (var i = 0; i < crumbs.length; i++) ...[
-                if (i > 0) const Icon(Icons.chevron_right, size: 18),
+                if (i > 0) const Icon(Symbols.chevron_right_rounded, size: 18),
                 TextButton(onPressed: i == crumbs.length - 1 ? null : () => setState(() => _folder = crumbs[i].$2), child: Text(crumbs[i].$1)),
               ],
             ]),
@@ -461,5 +388,4 @@ class _TileState extends State<_Tile> {
       ),
     );
   }
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 }

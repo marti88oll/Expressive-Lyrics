@@ -199,7 +199,17 @@ pub fn parse_lrc(input: &str) -> Lyrics {
                     Some((v, r)) => (Some(v), r.trim().to_string()),
                     None => (None, rest.to_string()),
                 };
-                out.lines.push(LyricLine { start_ms: None, text: body, voice, ..Default::default() });
+                // Word tags without a line timestamp (`<00:11.88>Real <00:12.20>spring`): keep them as word timing
+                // instead of leaving the tags inside the text.
+                if tokenize(&body).iter().any(|i| matches!(i, Item::Tag(_))) {
+                    let (text, words) = parse_body(&body, 0);
+                    let start = words.first().map(|w| w.start_ms);
+                    let mut line = LyricLine { start_ms: start, text, words, voice, is_bg: false };
+                    voice_from_words(&mut line);
+                    out.lines.push(line);
+                } else {
+                    out.lines.push(LyricLine { start_ms: None, text: body, voice, ..Default::default() });
+                }
             }
             continue;
         }
@@ -317,6 +327,17 @@ pub fn export_lrc(l: &Lyrics, fmt: LrcFormat) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tags_without_line_timestamp_become_words() {
+        let l = parse_lrc("v1:<00:11.882>Real <00:12.202><00:12.202>spring <00:14.987>\n<00:20.000>Plain <00:20.500>again");
+        assert_eq!(l.lines.len(), 2);
+        assert_eq!(l.lines[0].voice.as_deref(), Some("v1"));
+        assert_eq!(l.lines[0].start_ms, Some(11882));
+        assert_eq!(l.lines[0].text, "Real spring");
+        assert_eq!(l.lines[1].words.len(), 2);
+        assert_eq!(l.lines[1].text, "Plain again");
+    }
 
     #[test]
     fn timestamps() {

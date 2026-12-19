@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../state/app_state.dart';
 import '../theme/expressive.dart';
@@ -73,7 +74,7 @@ class _SelectionBarState extends State<SelectionBar> {
   Widget _moreMenu() => Builder(
         builder: (ctx) => IconButton(
           tooltip: 'More actions',
-          icon: const Icon(Icons.more_horiz),
+          icon: const Icon(Symbols.more_horiz_rounded),
           onPressed: () {
             final box = ctx.findRenderObject() as RenderBox;
             showLineMenu(ctx, app, box.localToGlobal(Offset(0, box.size.height)), app.selLine, word: app.selWord);
@@ -103,15 +104,15 @@ class _SelectionBarState extends State<SelectionBar> {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Chip(avatar: const Icon(Icons.checklist, size: 18), label: Text('${app.selCount} selected'), side: BorderSide(color: Ex.accent.withValues(alpha: 0.8))),
+              Chip(avatar: const Icon(Symbols.checklist_rounded, size: 18), label: Text('${app.selCount} selected'), side: BorderSide(color: Ex.accent.withValues(alpha: 0.8))),
               if (app.singersEnabled && anyMain) ...[
                 for (final v in const ['v1', 'v2']) ExButton(label: v, compact: true, tonal: false, onPressed: () => app.setVoiceSelected(v)),
                 ExButton(label: 'No singer', compact: true, tonal: false, onPressed: () => app.setVoiceSelected(null)),
               ],
-              if (app.bgEnabled) ExButton(label: 'Toggle bg', icon: Icons.subdirectory_arrow_right, compact: true, tonal: false, onPressed: app.toggleBgSelected),
-              ExButton(label: 'Word timing', icon: Icons.timer_outlined, compact: true, tonal: false, onPressed: app.enableWordsSelected),
+              if (app.bgEnabled) ExButton(label: 'Toggle bg', icon: Symbols.subdirectory_arrow_right_rounded, compact: true, tonal: false, onPressed: app.toggleBgSelected),
+              ExButton(label: 'Word timing', icon: Symbols.timer_rounded, compact: true, tonal: false, onPressed: app.enableWordsSelected),
               ..._nudges(),
-              IconButton(tooltip: 'Delete selected', onPressed: app.deleteSelected, icon: const Icon(Icons.delete_outline)),
+              IconButton(tooltip: 'Delete selected', onPressed: app.deleteSelected, icon: const Icon(Symbols.delete_rounded)),
               TextButton(onPressed: app.clearSelection, child: const Text('Clear selection')),
             ]),
           );
@@ -125,7 +126,7 @@ class _SelectionBarState extends State<SelectionBar> {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Chip(
-              avatar: Icon(isWord ? Icons.text_fields : (line.isBg ? Icons.subdirectory_arrow_right : Icons.notes), size: 18),
+              avatar: Icon(isWord ? Symbols.text_fields_rounded : (line.isBg ? Symbols.subdirectory_arrow_right_rounded : Symbols.notes_rounded), size: 18),
               label: Text(isWord ? 'Word' : (line.isBg ? 'Background' : 'Line ${app.selLine + 1}')),
               side: BorderSide(color: Ex.accent.withValues(alpha: 0.8)),
             ),
@@ -143,16 +144,16 @@ class _SelectionBarState extends State<SelectionBar> {
             if (!isWord && !line.isBg && app.singersEnabled)
               for (final v in const ['v1', 'v2']) ExButton(label: v, compact: true, selected: line.voice == v, tonal: false, onPressed: () => app.setVoice(app.selLine, line.voice == v ? null : v)),
             if (!isWord && !line.isBg && app.bgEnabled)
-              ExButton(label: 'Add bg', icon: Icons.subdirectory_arrow_right, compact: true, tonal: false, onPressed: () async {
+              ExButton(label: 'Add bg', icon: Symbols.subdirectory_arrow_right_rounded, compact: true, tonal: false, onPressed: () async {
                 final t = await promptText(context, 'Background vocal text', '');
                 if (t != null) app.addBgLine(app.selLine, t);
               }),
             if (isWord)
-              ExButton(label: 'Split…', icon: Icons.content_cut, compact: true, tonal: false, onPressed: () => showSplitWordDialog(context, app, app.selLine, app.selWord)),
+              ExButton(label: 'Split…', icon: Symbols.content_cut_rounded, compact: true, tonal: false, onPressed: () => showSplitWordDialog(context, app, app.selLine, app.selWord)),
             if (isWord && app.selWord + 1 < line.words.length)
               ExButton(
                 label: app.wordGluedToNext(app.selLine, app.selWord) ? 'Separate' : 'Join',
-                icon: Icons.link,
+                icon: Symbols.link_rounded,
                 compact: true,
                 tonal: false,
                 onPressed: () => app.setGlue(app.selLine, app.selWord, !app.wordGluedToNext(app.selLine, app.selWord)),
@@ -160,13 +161,13 @@ class _SelectionBarState extends State<SelectionBar> {
             if (!isWord)
               ExButton(
                 label: line.words.isEmpty ? 'Word timing' : 'Remove words',
-                icon: Icons.timer_outlined,
+                icon: Symbols.timer_rounded,
                 compact: true,
                 tonal: false,
                 onPressed: () => line.words.isEmpty ? app.enableWords(app.selLine) : app.disableWords(app.selLine),
               ),
-            IconButton(tooltip: 'Play from here', onPressed: () => app.playFrom(app.selectedTime ?? app.pos.value), icon: const Icon(Icons.play_circle_outline)),
-            IconButton(tooltip: 'Delete', onPressed: app.deleteSelected, icon: const Icon(Icons.delete_outline)),
+            IconButton(tooltip: 'Play from here', onPressed: () => app.playFrom(app.selectedTime ?? app.pos.value), icon: const Icon(Symbols.play_circle_rounded)),
+            IconButton(tooltip: 'Delete', onPressed: app.deleteSelected, icon: const Icon(Symbols.delete_rounded)),
             _moreMenu(),
           ]),
         );

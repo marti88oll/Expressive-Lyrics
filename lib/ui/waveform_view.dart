@@ -2,12 +2,10 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/services.dart';
 
-<<<<<<< HEAD
-=======
 import '../lanes.dart';
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 import '../src/rust/api/player.dart';
 import '../src/rust/model.dart';
 import '../src/rust/peaks.dart';
@@ -58,6 +56,12 @@ class _WaveformViewState extends State<WaveformView> {
   double _grabMs = 0;
   double _downX = 0;
   bool _moved = false;
+  // rubber-band selection (drag on empty space inside the lanes)
+  bool _boxing = false;
+  bool _boxAdd = false;
+  Offset _boxA = Offset.zero;
+  Rect? _box;
+  Set<(int, int)> _boxBase = {};
   bool _fitted = false;
   final _WaveCache _cache = _WaveCache();
   List<double>? _win;
@@ -70,15 +74,9 @@ class _WaveformViewState extends State<WaveformView> {
   }
 
   AppState get app => widget.app;
-<<<<<<< HEAD
-  bool get _hasBg => app.lines.any((e) => e.line.isBg);
-  int get _lanes => _hasBg ? 4 : 2;
-  double get _top => _rulerH + _laneH * _lanes;
-=======
   LaneInfo _li = LaneInfo(2, const [], const [], const [], const [true, false], const {});
   Set<int> _dim = {};
   double get _top => _rulerH + _laneH * _li.rows;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   double get viewMs => _width / pps * 1000;
   double _msAt(double x) => scrollMs + x / pps * 1000;
   double _xAt(num ms) => (ms - scrollMs) * pps / 1000;
@@ -109,29 +107,17 @@ class _WaveformViewState extends State<WaveformView> {
       if (l.words.isNotEmpty) return _xAt(wordEndMs(lines, i, l.words.length - 1));
       return _xAt(s) + 160;
     }
-<<<<<<< HEAD
-    final end = nextStartAfter(lines, s);
-    return end != null ? _xAt(end) : _xAt(s) + 220;
-  }
-
-  (_Kind, int, int) _hitLines(double px, {required bool bg}) {
-=======
     final end = nextStartInGroup(lines, _li, i);
     return end != null ? _xAt(end) : _xAt(s) + 220;
   }
 
   (_Kind, int, int) _hitLines(double px, {required int row}) {
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     final lines = app.plainLines;
     int best = -1, bestStart = -1;
     for (var i = 0; i < lines.length; i++) {
       final l = lines[i];
       final s = l.startMs;
-<<<<<<< HEAD
-      if (s == null || l.isBg != bg) continue;
-=======
       if (s == null || i >= _li.lineRow.length || _li.lineRow[i] != row) continue;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       final x0 = _xAt(s) - _slop;
       final x1 = _lineEndX(lines, i);
       if (px >= x0 && px < math.max(x1, x0 + 40) && s >= bestStart) {
@@ -142,20 +128,12 @@ class _WaveformViewState extends State<WaveformView> {
     return best >= 0 ? (_Kind.line, best, -1) : (_Kind.none, -1, -1);
   }
 
-<<<<<<< HEAD
-  (_Kind, int, int) _hitWords(double px, {required bool bg}) {
-=======
   (_Kind, int, int) _hitWords(double px, {required int row}) {
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     final lines = app.plainLines;
     int bl = -1, bw = -1, bestStart = -1;
     bool endHit = false;
     for (var i = 0; i < lines.length; i++) {
-<<<<<<< HEAD
-      if (lines[i].isBg != bg) continue;
-=======
       if (i >= _li.wordRow.length || _li.wordRow[i] != row || _dim.contains(i)) continue; // words of lines that overlap the selected one are locked
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       final ws = lines[i].words;
       for (var w = 0; w < ws.length; w++) {
         final s = ws[w].startMs;
@@ -182,21 +160,8 @@ class _WaveformViewState extends State<WaveformView> {
   (_Kind, int, int) _hitAt(Offset p) {
     if (p.dy < _rulerH || p.dy >= _top) return (_Kind.none, -1, -1);
     final lane = ((p.dy - _rulerH) / _laneH).floor();
-<<<<<<< HEAD
-    switch (lane) {
-      case 0:
-        return _hitLines(p.dx, bg: false);
-      case 1:
-        return _hitWords(p.dx, bg: false);
-      case 2:
-        return _hitLines(p.dx, bg: true);
-      default:
-        return _hitWords(p.dx, bg: true);
-    }
-=======
     if (lane < 0 || lane >= _li.rows) return (_Kind.none, -1, -1);
     return _li.rowIsLine[lane] ? _hitLines(p.dx, row: lane) : _hitWords(p.dx, row: lane);
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   }
 
   void _onDown(PointerDownEvent e) {
@@ -223,10 +188,17 @@ class _WaveformViewState extends State<WaveformView> {
       }
       _dragKind = _Kind.none;
       _scrolling = false;
+      _boxing = false;
       return;
     }
     _dragKind = k;
-    _scrolling = k == _Kind.none;
+    final inLanes = e.localPosition.dy >= _rulerH && e.localPosition.dy < _top;
+    _boxing = k == _Kind.none && inLanes;
+    _boxAdd = ctrl || shift;
+    _boxA = e.localPosition;
+    _box = null;
+    _boxBase = _boxAdd ? app.selSet : {};
+    _scrolling = k == _Kind.none && !_boxing;
     _dl = i;
     _dw = w;
     if (k == _Kind.none) return;
@@ -259,6 +231,13 @@ class _WaveformViewState extends State<WaveformView> {
       }
     }
     if (!_moved) return;
+    if (_boxing) {
+      final r = Rect.fromPoints(_boxA, e.localPosition);
+      _box = r;
+      app.selectItems({..._boxBase, ..._itemsIn(r)});
+      setState(() {});
+      return;
+    }
     if (_scrolling) {
       scrollMs -= e.delta.dx / pps * 1000;
       _clampScroll();
@@ -288,7 +267,36 @@ class _WaveformViewState extends State<WaveformView> {
     }
   }
 
+  /// Lines (whole-line blocks) and words whose blocks touch `r` (local coordinates).
+  Set<(int, int)> _itemsIn(Rect r) {
+    final out = <(int, int)>{};
+    final lines = app.plainLines;
+    Rect? block(int row, double x0, double x1) {
+      if (row < 0) return null;
+      final y0 = _rulerH + row * _laneH;
+      final b = Rect.fromLTRB(x0, y0 + 2, math.max(x1, x0 + 4), y0 + _laneH - 2);
+      return b.overlaps(r) ? b : null;
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      final l = lines[i];
+      final s = l.startMs;
+      if (s != null && i < _li.lineRow.length && block(_li.lineRow[i], _xAt(s), _lineEndX(lines, i)) != null) out.add((i, -1));
+      if (i < _li.wordRow.length) {
+        for (var w = 0; w < l.words.length; w++) {
+          if (block(_li.wordRow[i], _xAt(l.words[w].startMs), _xAt(wordEndMs(lines, i, w))) != null) out.add((i, w));
+        }
+      }
+    }
+    return out;
+  }
+
   void _finish() {
+    _boxing = false;
+    if (_box != null) {
+      _box = null;
+      if (mounted) setState(() {});
+    }
     app.endDuplicate();
     app.endEdit();
     _dragKind = _Kind.none;
@@ -299,8 +307,8 @@ class _WaveformViewState extends State<WaveformView> {
   }
 
   void _onUp(PointerUpEvent e) {
-    if (!_moved && _scrolling) {
-      app.clearSelection();
+    if (!_moved && (_scrolling || _boxing)) {
+      if (!_boxAdd) app.clearSelection();
       app.seek(_msAt(e.localPosition.dx).round());
     } else if (!_moved && _collapseTo != null) {
       app.select(_collapseTo!.$1, _collapseTo!.$2);
@@ -399,11 +407,8 @@ class _WaveformViewState extends State<WaveformView> {
                       }
                     }
                     final lines = app.plainLines;
-<<<<<<< HEAD
-=======
                     _li = computeLanes(lines, splitWords: app.splitWordLanes, bySinger: app.laneBySinger, singers: app.singersEnabled);
                     _dim = overlappingWith(lines, {for (final it in app.selItems) it.$1});
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
                     final dyingLineIdx = <int>{for (var i = 0; i < app.lines.length; i++) if (app.dyingLines.contains(app.lines[i].id)) i};
                     final dyingWordIdx = <(int, int)>{
                       for (var i = 0; i < app.lines.length; i++)
@@ -427,12 +432,8 @@ class _WaveformViewState extends State<WaveformView> {
                         dyingWords: dyingWordIdx,
                         dyingT: app.dyingProgress,
                         loop: app.loopOn ? (app.loopA, app.loopB) : (null, null),
-<<<<<<< HEAD
-                        lanes: _lanes,
-=======
                         li: _li,
                         dim: _dim,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
                         showEnds: app.showWordEnds,
                         showVoices: app.singersEnabled,
                         bpm: app.bpm,
@@ -448,6 +449,12 @@ class _WaveformViewState extends State<WaveformView> {
               ),
             ),
           ),
+          if (_box != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _BoxPainter(_box!, cs.primary)),
+              ),
+            ),
           Positioned(
             right: 10,
             bottom: 10,
@@ -469,6 +476,21 @@ class _WaveformViewState extends State<WaveformView> {
   }
 }
 
+class _BoxPainter extends CustomPainter {
+  _BoxPainter(this.r, this.color);
+  final Rect r;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rr = RRect.fromRectAndRadius(r, const Radius.circular(4));
+    canvas.drawRRect(rr, Paint()..color = color.withValues(alpha: 0.16));
+    canvas.drawRRect(rr, Paint()..color = color.withValues(alpha: 0.8)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+  }
+
+  @override
+  bool shouldRepaint(_BoxPainter o) => o.r != r || o.color != color;
+}
+
 class _Overlay extends StatelessWidget {
   const _Overlay({required this.app, required this.zoomIn, required this.zoomOut, required this.fit});
   final AppState app;
@@ -480,32 +502,29 @@ class _Overlay extends StatelessWidget {
       color: cs.surfaceContainerHigh.withValues(alpha: 0.92),
       borderRadius: BorderRadius.circular(20),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton(onPressed: zoomOut, icon: const Icon(Icons.remove), tooltip: 'Zoom out (Ctrl + wheel)'),
-        IconButton(onPressed: zoomIn, icon: const Icon(Icons.add), tooltip: 'Zoom in (Ctrl + wheel)'),
-        IconButton(onPressed: fit, icon: const Icon(Icons.fit_screen), tooltip: 'Fit whole song'),
+        IconButton(onPressed: zoomOut, icon: const Icon(Symbols.remove_rounded), tooltip: 'Zoom out (Ctrl + wheel)'),
+        IconButton(onPressed: zoomIn, icon: const Icon(Symbols.add_rounded), tooltip: 'Zoom in (Ctrl + wheel)'),
+        IconButton(onPressed: fit, icon: const Icon(Symbols.fit_screen_rounded), tooltip: 'Fit whole song'),
         ListenableBuilder(
           listenable: app,
           builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-<<<<<<< HEAD
-=======
             PopupMenuButton<String>(
               tooltip: 'Lanes (display only)',
-              icon: Icon(Icons.view_agenda_outlined, color: (app.splitWordLanes || app.laneBySinger) ? cs.primary : null),
+              icon: Icon(Symbols.view_agenda_rounded, color: (app.splitWordLanes || app.laneBySinger) ? cs.primary : null),
               onSelected: (v) => v == 'split' ? app.setSplitWordLanes(!app.splitWordLanes) : app.setLaneBySinger(!app.laneBySinger),
               itemBuilder: (_) => [
                 CheckedPopupMenuItem(value: 'split', checked: app.splitWordLanes, child: const Text('Two word lanes')),
                 if (app.singersEnabled) CheckedPopupMenuItem(value: 'singer', checked: app.laneBySinger, child: const Text('V1 / V2 in separate lanes')),
               ],
             ),
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             IconButton(
               tooltip: app.rgbWave ? 'Waveform colours: RGB (click for single colour)' : 'Waveform colours: single (click for RGB)',
               onPressed: () => app.setRgbWave(!app.rgbWave),
-              icon: Icon(Icons.palette_outlined, color: app.rgbWave ? cs.primary : null),
+              icon: Icon(Symbols.palette_rounded, color: app.rgbWave ? cs.primary : null),
             ),
             TextButton.icon(
               onPressed: () => showGridPanel(context, app),
-              icon: Icon(Icons.grid_on, size: 18, color: app.bpm != null ? cs.primary : null),
+              icon: Icon(Symbols.grid_on_rounded, size: 18, color: app.bpm != null ? cs.primary : null),
               label: Text(app.bpm == null ? 'Grid' : '${app.bpm!.toStringAsFixed(app.bpm! % 1 == 0 ? 0 : 1)} BPM'),
             ),
           ]),
@@ -553,12 +572,8 @@ class _WavePainter extends CustomPainter {
     required this.dyingWords,
     required this.dyingT,
     required this.loop,
-<<<<<<< HEAD
-    required this.lanes,
-=======
     required this.li,
     required this.dim,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     required this.showEnds,
     required this.showVoices,
     required this.bpm,
@@ -581,12 +596,8 @@ class _WavePainter extends CustomPainter {
   final Set<(int, int)> dyingWords;
   final double dyingT;
   final (int?, int?) loop;
-<<<<<<< HEAD
-  final int lanes;
-=======
   final LaneInfo li;
   final Set<int> dim;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   final bool showEnds, showVoices;
   final double? bpm;
   final double gridOffsetMs, stepBeats;
@@ -594,10 +605,6 @@ class _WavePainter extends CustomPainter {
   final ColorScheme scheme;
   final TextStyle textStyle;
 
-<<<<<<< HEAD
-  bool get hasBg => lanes == 4;
-=======
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   double x(num ms) => (ms - scrollMs) * pps / 1000;
 
   void _text(Canvas c, String s, Offset o, Color color, double maxW, {bool bold = false, bool italic = false}) {
@@ -612,15 +619,9 @@ class _WavePainter extends CustomPainter {
   }
 
   /// `fade` in 0..1 shrinks and fades the block (quick delete animation).
-<<<<<<< HEAD
-  Rect _block(Canvas canvas, Rect r0, Color fill, Color text, String label, {Color? border, bool bold = false, bool italic = false, double fade = 0}) {
-    final r = fade <= 0 ? r0 : Rect.fromCenter(center: r0.center, width: r0.width * (1 - fade * 0.5), height: r0.height * (1 - fade * 0.7));
-    final a = 1 - fade;
-=======
   Rect _block(Canvas canvas, Rect r0, Color fill, Color text, String label, {Color? border, bool bold = false, bool italic = false, double fade = 0, double opacity = 1}) {
     final r = fade <= 0 ? r0 : Rect.fromCenter(center: r0.center, width: r0.width * (1 - fade * 0.5), height: r0.height * (1 - fade * 0.7));
     final a = (1 - fade) * opacity;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     final rr = RRect.fromRectAndRadius(r, const Radius.circular(10));
     canvas.drawRRect(rr, Paint()..color = fill.withValues(alpha: fill.a * a));
     if (border != null) {
@@ -850,11 +851,7 @@ class _WavePainter extends CustomPainter {
   void _paintStatic(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     const laneH = _laneH;
-<<<<<<< HEAD
-    final top = _rulerH + laneH * lanes;
-=======
     final top = _rulerH + laneH * li.rows;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     canvas.drawRect(Offset.zero & size, Paint()..color = scheme.surfaceContainerLowest);
     final viewMs = w / pps * 1000;
 
@@ -868,15 +865,6 @@ class _WavePainter extends CustomPainter {
       }
     }
 
-<<<<<<< HEAD
-    if (hasBg) {
-      final r = Rect.fromLTWH(0, _rulerH + laneH * 2, w, laneH * 2);
-      canvas.drawRect(r, Paint()..color = scheme.secondaryContainer.withValues(alpha: 0.16));
-      _text(canvas, 'BACKGROUND VOCALS', Offset(8, r.top + 2), scheme.onSurfaceVariant.withValues(alpha: 0.7), 200);
-    }
-    final sep = Paint()..color = scheme.outlineVariant.withValues(alpha: 0.5);
-    for (var k = 1; k <= lanes; k++) {
-=======
     li.labels.forEach((row, text) {
       final r = Rect.fromLTWH(0, _rulerH + laneH * row, w, laneH * (text == 'BACKGROUND VOCALS' ? 2 : 1));
       if (text == 'BACKGROUND VOCALS') canvas.drawRect(r, Paint()..color = scheme.secondaryContainer.withValues(alpha: 0.16));
@@ -884,7 +872,6 @@ class _WavePainter extends CustomPainter {
     });
     final sep = Paint()..color = scheme.outlineVariant.withValues(alpha: 0.5);
     for (var k = 1; k <= li.rows; k++) {
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       final yy = _rulerH + laneH * k;
       canvas.drawLine(Offset(0, yy), Offset(w, yy), sep);
     }
@@ -908,11 +895,7 @@ class _WavePainter extends CustomPainter {
   void _paintOverlay(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     const laneH = _laneH;
-<<<<<<< HEAD
-    final top = _rulerH + laneH * lanes;
-=======
     final top = _rulerH + laneH * li.rows;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     final playX = x(pos);
     if (wave != null && playX < w) {
       canvas.drawRect(Rect.fromLTRB(math.max(0.0, playX), top, w, h), Paint()..color = scheme.surfaceContainerLowest.withValues(alpha: 0.5));
@@ -924,24 +907,15 @@ class _WavePainter extends CustomPainter {
       final l = lines[i];
       final s = l.startMs;
       if (s == null) continue;
-<<<<<<< HEAD
-      if (l.isBg && !hasBg) continue;
-      final laneTop = l.isBg ? _rulerH + laneH * 2 : _rulerH;
-=======
       if (i >= li.lineRow.length || li.lineRow[i] < 0) continue;
       final laneTop = _rulerH + laneH * li.lineRow[i];
       final op = dim.contains(i) ? 0.3 : 1.0;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       double x1;
       if (l.isBg) {
         // a background bar ends when its last word ends
         x1 = l.words.isNotEmpty ? x(wordEndMs(lines, i, l.words.length - 1)) : x(s) + 160;
       } else {
-<<<<<<< HEAD
-        final end = nextStartAfter(lines, s);
-=======
         final end = nextStartInGroup(lines, li, i);
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         x1 = end != null ? x(end) : x(s) + 220;
       }
       final x0 = x(s);
@@ -952,29 +926,18 @@ class _WavePainter extends CustomPainter {
       final (bg, fg, solid, onSolid) = l.isBg ? (scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary, scheme.onSecondary) : voiceColors(scheme, voice);
       final r = Rect.fromLTRB(x0, laneTop + 4, math.max(x0 + 8, x1 - 3), laneTop + laneH - 4);
       final label = '${voice != null ? '$voice · ' : ''}${l.text.isEmpty ? '♪' : l.text}';
-<<<<<<< HEAD
-      _block(canvas, r, isActive ? solid : bg, isActive ? onSolid : fg, label, border: sel ? Ex.accent : null, bold: isActive, italic: l.isBg, fade: dyingLines.contains(i) ? dyingT : 0);
-      canvas.drawLine(Offset(x0, laneTop), Offset(x0, h), Paint()
-        ..color = (sel ? Ex.accent : scheme.onSurface).withValues(alpha: sel ? 0.9 : 0.18)
-=======
       _block(canvas, r, isActive ? solid : bg, isActive ? onSolid : fg, label, border: sel ? Ex.accent : null, bold: isActive, italic: l.isBg, fade: dyingLines.contains(i) ? dyingT : 0, opacity: op);
       canvas.drawLine(Offset(x0, laneTop), Offset(x0, h), Paint()
         ..color = (sel ? Ex.accent : scheme.onSurface).withValues(alpha: (sel ? 0.9 : 0.18) * op)
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         ..strokeWidth = sel ? 2 : 1);
     }
 
     // word lanes (lane 1: main words, lane 3: background words); glued syllables are underlined and bridged
     for (var i = 0; i < lines.length; i++) {
       final l = lines[i];
-<<<<<<< HEAD
-      if (l.isBg && !hasBg) continue;
-      final laneTop = _rulerH + laneH * (l.isBg ? 3 : 1);
-=======
       if (i >= li.wordRow.length || li.wordRow[i] < 0) continue;
       final laneTop = _rulerH + laneH * li.wordRow[i];
       final op = dim.contains(i) ? 0.3 : 1.0;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       final (bg, fg, solid, onSolid) = l.isBg ? (scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary, scheme.onSecondary) : voiceColors(scheme, showVoices ? l.voice : null);
       Rect? prevRect;
       bool prevGlued = false;
@@ -992,19 +955,11 @@ class _WavePainter extends CustomPainter {
         final isActiveWord = pos >= s && pos < e && (l.isBg || i == active);
         final r0 = Rect.fromLTRB(x0, laneTop + 4, math.max(x0 + 8, x1 - 3), laneTop + laneH - 4);
         final r = _block(canvas, r0, isActiveWord ? solid : bg.withValues(alpha: 0.78), isActiveWord ? onSolid : fg, l.words[k].text.trim(),
-<<<<<<< HEAD
-            border: sel ? Ex.accent : null, bold: isActiveWord, italic: l.isBg, fade: dyingWords.contains((i, k)) ? dyingT : 0);
-        if (prevGlued && prevRect != null) {
-          // bridge between the two syllables + underline across the whole glued group
-          final link = Paint()
-            ..color = fg.withValues(alpha: 0.95)
-=======
             border: sel ? Ex.accent : null, bold: isActiveWord, italic: l.isBg, fade: dyingWords.contains((i, k)) ? dyingT : 0, opacity: op);
         if (prevGlued && prevRect != null) {
           // bridge between the two syllables + underline across the whole glued group
           final link = Paint()
             ..color = fg.withValues(alpha: 0.95 * op)
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             ..strokeWidth = 3
             ..strokeCap = StrokeCap.round;
           canvas.drawLine(Offset(prevRect.right - 5, r.center.dy), Offset(r.left + 5, r.center.dy), link);
@@ -1046,11 +1001,7 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-<<<<<<< HEAD
-    final key = (identityHashCode(wave), identityHashCode(win), rgb, scrollMs, pps, loop, lanes, bpm, gridOffsetMs, beatsPerBar, stepBeats, size.width, size.height, scheme, fade);
-=======
     final key = (identityHashCode(wave), identityHashCode(win), rgb, scrollMs, pps, loop, li.rows, bpm, gridOffsetMs, beatsPerBar, stepBeats, size.width, size.height, scheme, fade);
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     if (cache.picture == null || cache.key != key) {
       final rec = ui.PictureRecorder();
       _paintStatic(Canvas(rec), size);

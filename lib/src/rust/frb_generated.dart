@@ -77,11 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-<<<<<<< HEAD
   int get rustContentHash => 244235726;
-=======
-  int get rustContentHash => -9145430;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -107,15 +103,6 @@ abstract class RustLibApi extends BaseApi {
 
   String crateApiLyricsFormatTimestamp({required int ms});
 
-<<<<<<< HEAD
-=======
-  Future<Uint8List?> crateApiLibraryGetCoverThumb({
-    required String path,
-    required String cacheDir,
-    required int size,
-  });
-
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   Future<Waveform> crateApiWaveformGetWaveform({
     required String path,
     required String cacheDir,
@@ -286,46 +273,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "format_timestamp", argNames: ["ms"]);
 
   @override
-<<<<<<< HEAD
-=======
-  Future<Uint8List?> crateApiLibraryGetCoverThumb({
-    required String path,
-    required String cacheDir,
-    required int size,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          sse_encode_String(cacheDir, serializer);
-          sse_encode_u_32(size, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 5,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiLibraryGetCoverThumbConstMeta,
-        argValues: [path, cacheDir, size],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiLibraryGetCoverThumbConstMeta =>
-      const TaskConstMeta(
-        debugName: "get_cover_thumb",
-        argNames: ["path", "cacheDir", "size"],
-      );
-
-  @override
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   Future<Waveform> crateApiWaveformGetWaveform({
     required String path,
     required String cacheDir,
@@ -339,11 +286,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 5,
-=======
-            funcId: 6,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -373,11 +316,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 6,
-=======
-            funcId: 7,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -408,11 +347,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(text, serializer);
           sse_encode_u_32(startMs, serializer);
           sse_encode_u_32(endMs, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_lyric_line,
@@ -441,11 +376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 8,
-=======
-            funcId: 9,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -470,11 +401,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_lyrics(lyrics, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -500,11 +427,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_lyrics,
@@ -527,11 +450,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_lyrics,
@@ -553,11 +472,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -579,11 +494,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -609,11 +520,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 14,
-=======
-            funcId: 15,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -637,11 +544,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -663,11 +566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -689,11 +588,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -716,11 +611,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(ms, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -744,11 +635,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(startMs, serializer);
           sse_encode_u_32(endMs, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -774,11 +661,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_64(speed, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -803,11 +686,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 21,
-=======
-            funcId: 22,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -838,11 +717,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(startMs, serializer);
           sse_encode_f_64(endMs, serializer);
           sse_encode_u_32(buckets, serializer);
-<<<<<<< HEAD
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
-=======
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_f_32_strict,
@@ -871,11 +746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 23,
-=======
-            funcId: 24,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -903,11 +774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 24,
-=======
-            funcId: 25,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },
@@ -935,11 +802,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-<<<<<<< HEAD
             funcId: 25,
-=======
-            funcId: 26,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
             port: port_,
           );
         },

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/material.dart' show Color, ThemeMode;
 import 'package:path_provider/path_provider.dart';
 
@@ -76,10 +77,7 @@ class AppState extends ChangeNotifier {
   List<String> scanErrors = [];
   bool scanning = false;
   String query = '';
-<<<<<<< HEAD
-=======
   String libView = 'songs'; // songs | albums | folders
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   String? message;
 
   // ---- editor ----
@@ -142,11 +140,8 @@ class AppState extends ChangeNotifier {
   bool rgbWave = false; // Rekordbox-style colour by frequency
   bool detailedWave = true; // fade into a line / outline when zoomed in (off = bars only)
   bool oled = false; // pure black theme
-<<<<<<< HEAD
-=======
   bool splitWordLanes = false; // editor: two word lanes (display only)
   bool laneBySinger = false; // editor: V2 lines/words in their own lanes (display only)
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   bool refreshCover = true; // re-write the embedded cover on every save
   bool id3v23 = true; // write ID3v2.3 tags
   double waveFraction = 0.55; // share of the editor height used by the waveform
@@ -235,8 +230,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-<<<<<<< HEAD
-=======
   void setLibView(String v) {
     libView = v;
     _save();
@@ -260,7 +253,6 @@ class AppState extends ChangeNotifier {
     }();
   }
 
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   void setQuery(String q) {
     query = q;
     notifyListeners();
@@ -350,7 +342,7 @@ class AppState extends ChangeNotifier {
       coverColors = cover == null ? [] : await extractPalette(cover!);
       final loaded = results[2] as LoadedLyrics;
       meta = [for (final m in loaded.lyrics.meta) LyricsMetaEntry(m.key, m.value)];
-      lines = [for (final l in loaded.lyrics.lines) EditLine(_nextId++, l)];
+      lines = [for (final l in _normalizeEnds(loaded.lyrics.lines)) EditLine(_nextId++, l)];
       playerSetSpeed(speed: speed);
       pos.value = 0;
       if (songLoop) _applyLoop();
@@ -602,8 +594,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-<<<<<<< HEAD
-=======
   void setSplitWordLanes(bool v) {
     splitWordLanes = v;
     _save();
@@ -616,7 +606,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   void setDetailedWave(bool v) {
     detailedWave = v;
     _save();
@@ -834,6 +823,27 @@ class AppState extends ChangeNotifier {
     _sel = next;
     _selLine = line;
     _selWord = word;
+    notifyListeners();
+  }
+
+  /// Replaces (or, with `add`, extends) the selection with a set of (line index, word) items — used by the rubber-band box.
+  void selectItems(Iterable<(int, int)> items, {bool add = false}) {
+    final next = <(int, int)>{if (add) ..._sel};
+    for (final (i, w) in items) {
+      if (i >= 0 && i < lines.length) next.add((lines[i].id, w));
+    }
+    if (next.isEmpty) {
+      selLine = selWord = -1;
+    } else {
+      final prev = _sel;
+      _sel = next;
+      final fresh = next.difference(prev);
+      final focus = fresh.isNotEmpty ? fresh.first : next.first;
+      final idx = lines.indexWhere((e) => e.id == focus.$1);
+      _selLine = idx;
+      _selWord = focus.$2;
+      _anchor = (idx, focus.$2);
+    }
     notifyListeners();
   }
 
@@ -1214,14 +1224,102 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Plain lyrics (one line per row) or a pasted LRC (timestamps, `v1:`/`v2:` tags and `[bg:]` lines are detected).
+  /// Plain lyrics (one line per row) or a pasted LRC (timestamps, `<..>` word tags, `v1:`/`v2:` tags and `[bg:]` lines are detected).
   Future<void> importPlainText(String text) async {
-    final looksLrc = RegExp(r'\[\d{1,4}:\d{2}').hasMatch(text) || RegExp(r'^\s*\[bg:', multiLine: true).hasMatch(text);
+    final looksLrc = RegExp(r'\[\s*\d{1,4}:\d{2}').hasMatch(text) || RegExp(r'<\s*\d{1,4}:\d{2}').hasMatch(text) || RegExp(r'^\s*\[bg:', multiLine: true, caseSensitive: false).hasMatch(text);
     final l = looksLrc ? parseLrcText(text: text) : await plainToLyrics(text: text);
     _push();
-    lines = [for (final x in l.lines) EditLine(_nextId++, x)];
+    lines = [for (final x in _normalizeEnds(l.lines)) EditLine(_nextId++, x)];
     selLine = lines.isEmpty ? -1 : 0;
     selWord = -1;
+    notifyListeners();
+  }
+
+  /// Picks an .lrc / .txt file and imports it (replaces the current lyrics; undoable).
+  Future<void> importLrcFile() async {
+    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['lrc', 'txt']);
+    final path = res?.files.single.path;
+    if (path == null) return;
+    try {
+      final bytes = await File(path).readAsBytes();
+      await importPlainText(utf8.decode(bytes, allowMalformed: true));
+    } catch (e) {
+      toast('Could not read the file: $e');
+    }
+  }
+
+  /// Format shown (and copied) from the text view.
+  LrcFormat textFormat = LrcFormat.enhanced;
+  void setTextFormat(LrcFormat f) {
+    textFormat = f;
+    notifyListeners();
+  }
+
+  /// The lyrics as text with the current formatting settings.
+  String lyricsText([LrcFormat? f]) => exportLrcText(lyrics: toLyrics(), format: f ?? textFormat, style: style).trimRight();
+
+  /// Copies the lyrics, formatted like the export, to the clipboard.
+  Future<void> copyFormattedLyrics() async {
+    await Clipboard.setData(ClipboardData(text: lyricsText()));
+    toast('Formatted lyrics copied');
+  }
+
+  /// Words whose end is exactly the next word's start are contiguous: the explicit end is dropped (the output is identical
+  /// in every tag style, and the end then follows the next word when it is moved).
+  List<LyricLine> _normalizeEnds(List<LyricLine> ls) => [for (final l in ls) _normLine(l)];
+
+  LyricLine _normLine(LyricLine l) {
+    if (l.words.length < 2) return l;
+    var changed = false;
+    final ws = <LyricWord>[];
+    for (var k = 0; k < l.words.length; k++) {
+      final w = l.words[k];
+      if (k + 1 < l.words.length && w.endMs != null && w.endMs == l.words[k + 1].startMs) {
+        ws.add(cw(w, end: null));
+        changed = true;
+      } else {
+        ws.add(w);
+      }
+    }
+    return changed ? cl(l, words: ws) : l;
+  }
+
+  static String _sig(LyricLine l) => '${l.startMs}|${l.voice}|${l.isBg}|${l.text}|${[for (final w in l.words) '${w.startMs},${w.endMs},${w.text}'].join(';')}';
+
+  /// Applies text edited in the text view. Lines that did not change keep their id and exact timing.
+  /// `previous` is the text the view showed before the edit.
+  void applyLyricsText(String text, String previous) {
+    if (text == previous) return;
+    final old = parseLrcText(text: previous).lines;
+    final nu = _normalizeEnds(parseLrcText(text: text).lines);
+    final inSync = old.length == lines.length; // otherwise (blank rows etc.) everything is replaced
+    final os = inSync ? [for (final l in old) _sig(l)] : <String>[];
+    final ns = [for (final l in nu) _sig(l)];
+    var pre = 0;
+    while (pre < os.length && pre < ns.length && os[pre] == ns[pre]) {
+      pre++;
+    }
+    var suf = 0;
+    while (suf < os.length - pre && suf < ns.length - pre && os[os.length - 1 - suf] == ns[ns.length - 1 - suf]) {
+      suf++;
+    }
+    if (inSync && pre == os.length && pre == ns.length) return;
+    final now = DateTime.now();
+    if (!(_textKey == -2 && now.difference(_textAt).inMilliseconds < 1200)) _push();
+    _textKey = -2;
+    _textAt = now;
+    final selIds = {for (final it in selItems) lines[it.$1].id};
+    lines = [
+      ...lines.sublist(0, pre),
+      for (final l in nu.sublist(pre, ns.length - suf)) EditLine(_nextId++, l),
+      ...lines.sublist(lines.length - suf),
+    ];
+    if (selIds.isNotEmpty && lines.every((e) => !selIds.contains(e.id))) {
+      selLine = selWord = -1;
+    } else if (selLine >= lines.length) {
+      selLine = lines.length - 1;
+    }
+    dirty = true;
     notifyListeners();
   }
 
@@ -1626,11 +1724,6 @@ class AppState extends ChangeNotifier {
       await d.create(recursive: true);
       return d;
     }
-<<<<<<< HEAD
-    return getApplicationSupportDirectory();
-  }
-
-=======
     final d = await getApplicationSupportDirectory();
     if (!_migrated) {
       _migrated = true;
@@ -1650,7 +1743,6 @@ class AppState extends ChangeNotifier {
 
   bool _migrated = false;
 
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   Future<File> _settingsFile() async => File('${(await dataDir()).path}${Platform.pathSeparator}settings.json');
 
   static T _en<T extends Enum>(List<T> values, Object? name, T fallback) {
@@ -1681,13 +1773,10 @@ class AppState extends ChangeNotifier {
       playerBgOnScroll = m['playerBgOnScroll'] != false;
       playerBlur = m['playerBlur'] != false;
       oled = m['oled'] == true;
-<<<<<<< HEAD
-=======
       final lv = m['libView'];
       libView = (lv is String && ['songs', 'albums', 'folders'].contains(lv)) ? lv : 'songs';
       splitWordLanes = m['splitWordLanes'] == true;
       laneBySinger = m['laneBySinger'] == true;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       refreshCover = m['refreshCover'] != false;
       id3v23 = m['id3v23'] != false;
       waveFraction = ((m['waveFraction'] as num?)?.toDouble() ?? 0.55).clamp(0.2, 0.85).toDouble();
@@ -1729,12 +1818,9 @@ class AppState extends ChangeNotifier {
           'playerBgOnScroll': playerBgOnScroll,
           'playerBlur': playerBlur,
           'oled': oled,
-<<<<<<< HEAD
-=======
           'libView': libView,
           'splitWordLanes': splitWordLanes,
           'laneBySinger': laneBySinger,
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
           'refreshCover': refreshCover,
           'id3v23': id3v23,
           'waveFraction': waveFraction,
@@ -1768,11 +1854,8 @@ class AppState extends ChangeNotifier {
     playerBgOnScroll = true;
     playerBlur = true;
     oled = false;
-<<<<<<< HEAD
-=======
     splitWordLanes = false;
     laneBySinger = false;
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
     refreshCover = true;
     id3v23 = true;
     waveFraction = 0.55;

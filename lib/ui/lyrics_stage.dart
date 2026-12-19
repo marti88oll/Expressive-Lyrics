@@ -268,9 +268,6 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
       final next = i + 1 < sorted.length ? sorted[i + 1] : null;
       final prevRight = blocks.isEmpty ? false : blocks.last.right;
       if (marker(m)) {
-<<<<<<< HEAD
-        blocks.add(_Line(null, interlude: true, start: m.start, end: next?.start ?? math.max(m.start + 4000, app.durationMs))..right = prevRight);
-=======
         final ib = _Line(null, interlude: true, start: m.start, end: next?.start ?? math.max(m.start + 4000, app.durationMs))..right = prevRight;
         // background vocals attached to an instrumental marker line belong to that instrumental gap
         for (final b in m.bgs) {
@@ -280,7 +277,6 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
           ib.bgs.add(b);
         }
         blocks.add(ib);
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
         continue;
       }
       final lineEnd = next?.start ?? _natEnd(m.src!);
@@ -489,6 +485,8 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
         double a;
         if (isLit) {
           a = 1;
+        } else if (i <= active) {
+          a = 0.2; // already sung: darker than the lines that have not started yet
         } else if (i - active == 1) {
           a = 0.6;
         } else if (i - active == 2) {
@@ -545,10 +543,6 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
     if (!l.synced) return false;
     var moving = false;
     for (final w in l.words) {
-<<<<<<< HEAD
-      if (w.single) continue;
-=======
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       final dur = w.end - w.start;
       final fast = dur < 260;
       w.lift.k = fast ? 190 : 55;
@@ -612,17 +606,10 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
     if (sigma > 0.35) layerPaint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
     canvas.saveLayer(Rect.fromLTWH(-30, -30, maxW + 60, l.height + 60), layerPaint);
     for (final w in l.words) {
-<<<<<<< HEAD
-      final lift = (l.synced && !w.single) ? lit * w.lift.x * 2.0 : 0.0;
-      canvas.save();
-      canvas.translate(w.pos.dx, w.pos.dy - lift);
-      if (l.synced && lit > 0.05 && !w.single && w.end - w.start >= 1100) _glow(canvas, w, t, l.fontSize, lit);
-=======
       final lift = l.synced ? lit * w.lift.x * 2.0 : 0.0;
       canvas.save();
       canvas.translate(w.pos.dx, w.pos.dy - lift);
       if (l.synced && lit > 0.05 && w.end - w.start >= 1100) _glow(canvas, w, t, l.fontSize, lit);
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
       w.dim.paint(canvas, Offset.zero);
       if (lit > 0.01) {
         double layerAlpha = lit;

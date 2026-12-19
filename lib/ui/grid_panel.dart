@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../state/app_state.dart';
 import '../theme/expressive.dart';
@@ -100,8 +101,8 @@ class _GridPanelState extends State<_GridPanel> {
                 ),
               ),
               const SizedBox(width: 8),
-              ExButton(label: 'Tap', icon: Icons.touch_app, compact: true, onPressed: _tap),
-              if (hasBpm) IconButton(tooltip: 'Remove BPM', onPressed: () => app.setBpm(null), icon: const Icon(Icons.close)),
+              ExButton(label: 'Tap', icon: Symbols.touch_app_rounded, compact: true, onPressed: _tap),
+              if (hasBpm) IconButton(tooltip: 'Remove BPM', onPressed: () => app.setBpm(null), icon: const Icon(Symbols.close_rounded)),
             ]),
             if (hasBpm) ...[
               const SizedBox(height: 12),

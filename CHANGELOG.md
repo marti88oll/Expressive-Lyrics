@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+### Added
+- Editor: the right side of the lyrics module shows the lyrics as text (what the .lrc looks like in a text editor), follows every change and can be edited there; the app view updates as you type (Word-level view; Line and Plain are read-only).
+- Lyrics menu: "Import LRC file..." and "Copy formatted vocals".
+- Editor: drag on empty space inside the lanes to draw a selection box (Ctrl / Shift keeps the current selection). Dragging the waveform area still scrolls it.
+- Settings: groups are rounded cards with icons, and the tabs are pills with icons.
+
+### Changed
+- All icons are now Google Material Symbols (Rounded).
+- Lyrics list: the text box grows with the text, and right-clicking anywhere on a row (also over the text) opens the full menu, with Cut / Copy / Paste / Select all at the top.
+- Importing lyrics: words whose end is exactly the next word's start are detected as contiguous, so "Start + end" writes a single tag between them.
+- Player: lines that were already sung are darker than the lines that have not started yet.
+
+### Fixed
+- Importing pasted lyrics that only have word tags (`<mm:ss.xx>`) or odd spacing no longer keeps the tags as part of the text.
+
 ## [1.0.0] - 2026-12-13
 ### Added
 - First stable release, now called Expressive Lyric Studio, with a new logo.
@@ -22,7 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Background vocals attached to an instrumental (empty) line now appear in the Player during that instrumental gap.
 
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
 ## [0.5.1] - 2026-12-09
 ### Added
 - Settings > Player (between Formatting and Shortcuts) with the player options.
@@ -160,18 +175,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First release: Rust core (LRC and enhanced-LRC parsing/export, tag embedding for MP3/FLAC/M4A/OGG/Opus, library scan, cached waveform peaks, pitch-preserving playback 0.25×–1.50×).
 - Flutter UI with Material 3 Expressive styling for Windows and Android.
 
-<<<<<<< HEAD
-[Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.1...HEAD
-=======
-[Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.1...v1.0.0
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
-[0.5.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.2...v0.5.0
-[0.4.2]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.1...v0.4.2
-[0.4.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/marti88oll/Expressive-Lyrics/releases/tag/v0.1.0
+[Unreleased]: https://github.com/OWNER/lyrics-editor/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/OWNER/lyrics-editor/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/OWNER/lyrics-editor/compare/v0.5.1...v1.0.0
+[0.5.1]: https://github.com/OWNER/lyrics-editor/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/OWNER/lyrics-editor/compare/v0.4.2...v0.5.0
+[0.4.2]: https://github.com/OWNER/lyrics-editor/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/OWNER/lyrics-editor/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/OWNER/lyrics-editor/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/OWNER/lyrics-editor/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/OWNER/lyrics-editor/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/OWNER/lyrics-editor/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/OWNER/lyrics-editor/releases/tag/v0.1.0

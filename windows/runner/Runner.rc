@@ -91,12 +91,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "dev.lyrics" "\0"
 <<<<<<< HEAD
-            VALUE "FileDescription", "lyrics_editor" "\0"
+            VALUE "FileDescription", "Expressive Lyric Studio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "lyrics_editor" "\0"
+            VALUE "InternalName", "ExpressiveLyricStudio" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.lyrics. All rights reserved." "\0"
-            VALUE "OriginalFilename", "lyrics_editor.exe" "\0"
-            VALUE "ProductName", "lyrics_editor" "\0"
+            VALUE "OriginalFilename", "ExpressiveLyricStudio.exe" "\0"
+            VALUE "ProductName", "Expressive Lyric Studio" "\0"
 =======
             VALUE "FileDescription", "Expressive Lyric Studio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"

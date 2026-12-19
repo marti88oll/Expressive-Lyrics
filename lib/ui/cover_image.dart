@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../state/app_state.dart';
 
@@ -15,7 +16,7 @@ class CoverImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final placeholder = Container(color: cs.surfaceContainerHighest, alignment: Alignment.center, child: Icon(Icons.music_note_rounded, size: iconSize, color: cs.onSurfaceVariant));
+    final placeholder = Container(color: cs.surfaceContainerHighest, alignment: Alignment.center, child: Icon(Symbols.music_note_rounded, size: iconSize, color: cs.onSurfaceVariant));
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: FutureBuilder<Uint8List?>(

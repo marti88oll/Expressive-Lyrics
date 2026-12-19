@@ -17,6 +17,7 @@ class SuggestField extends StatelessWidget {
     this.onTap,
     this.decoration = const InputDecoration(),
     this.style,
+    this.noToolbar = false,
   });
   final AppState app;
   final TextEditingController controller;
@@ -27,6 +28,9 @@ class SuggestField extends StatelessWidget {
   final VoidCallback? onTap;
   final InputDecoration decoration;
   final TextStyle? style;
+
+  /// Hide Flutter's own cut/copy/paste toolbar (the caller shows its own menu on right-click).
+  final bool noToolbar;
 
   String? _suggestion() {
     if (!suggest || !focusNode.hasFocus) return null;
@@ -63,9 +67,7 @@ class SuggestField extends StatelessWidget {
                         TextSpan(text: controller.text, style: base.copyWith(color: Colors.transparent)),
                         TextSpan(text: sug.substring(controller.text.length), style: base.copyWith(color: cs.onSurface.withValues(alpha: 0.38))),
                       ]),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.clip,
+                      softWrap: true,
                     ),
                   ),
                 ),
@@ -88,6 +90,11 @@ class SuggestField extends StatelessWidget {
               controller: controller,
               focusNode: focusNode,
               style: style,
+              minLines: 1,
+              maxLines: null, // grows with the text
+              keyboardType: TextInputType.text,
+              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]'))],
+              contextMenuBuilder: noToolbar ? (c, s) => const SizedBox.shrink() : (c, s) => AdaptiveTextSelectionToolbar.editableText(editableTextState: s),
               onTap: onTap,
               onChanged: onChanged,
               onTapOutside: (_) => focusNode.unfocus(),

@@ -1,9 +1,5 @@
 /// In-app changelog (Keep a Changelog style). Keep in sync with CHANGELOG.md. Newest first.
-<<<<<<< HEAD
-const appVersion = '0.5.1';
-=======
-const appVersion = '1.0.0';
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
+const appVersion = '1.1.0';
 
 class ChangelogEntry {
   const ChangelogEntry(this.version, this.date, this.sections);
@@ -13,8 +9,23 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
-<<<<<<< HEAD
-=======
+  ChangelogEntry('1.1.0', '2026-12-19', {
+    'Added': [
+      'Editor: the right side of the lyrics module now shows the lyrics as text (what the .lrc looks like in a text editor). It follows every change and you can edit it there: the app view updates as you type (Word-level view; Line and Plain are read-only).',
+      'Lyrics menu: \"Import LRC file…\" and \"Copy formatted vocals\".',
+      'Editor: drag on empty space inside the lanes to draw a selection box (Ctrl / Shift keeps the current selection). Dragging the waveform area still scrolls it.',
+      'Settings: groups are rounded cards with icons, and the tabs are pills with icons.',
+    ],
+    'Changed': [
+      'All icons are now Google Material Symbols (Rounded).',
+      'Lyrics list: the text box grows with the text, and right-clicking anywhere on a row (also over the text) opens the full menu, with Cut / Copy / Paste / Select all at the top.',
+      'Importing lyrics: words whose end is exactly the next word\'s start are detected as contiguous, so \"Start + end\" writes a single tag between them.',
+      'Player: lines that were already sung are darker than the lines that have not started yet.',
+    ],
+    'Fixed': [
+      'Importing pasted lyrics that only have word tags (<mm:ss.xx>) or odd spacing no longer keeps the tags as part of the text.',
+    ],
+  }),
   ChangelogEntry('1.0.0', '2026-12-13', {
     'Added': [
       'First stable release, now called Expressive Lyric Studio, with a new logo.',
@@ -32,7 +43,6 @@ const List<ChangelogEntry> kChangelog = [
       'Background vocals attached to an instrumental (empty) line now appear in the Player during that instrumental gap.',
     ],
   }),
->>>>>>> 38c2e3e (Lyrics Editor 1.0.0)
   ChangelogEntry('0.5.1', '2026-12-09', {
     'Added': [
       'Settings > Player (between Formatting and Shortcuts) with the player options.',

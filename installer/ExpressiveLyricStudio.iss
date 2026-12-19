@@ -1,6 +1,6 @@
 ; Inno Setup script for Expressive Lyric Studio. Built by tools\build-windows.ps1 (needs Inno Setup 6).
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef ExeName
   #define ExeName "ExpressiveLyricStudio.exe"
