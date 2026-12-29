@@ -6,6 +6,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+### Added
+- Player: letter-by-letter motion. The color sweep is the same as before; each letter rises and settles on its own, with a soft attack and a long release. Switch it off in Settings > Player to get the classic per-word motion.
+- Player: when the song moves on, the lines nearest to the current one glide first and the rest follow like a wave (spring cascade). Seeking to another line moves everything together.
+- Text view: edit anything, including header lines such as `[by:...]` (delete or change them). Optional color coding (stamps, word tags, singers, background vocals, header) with an on/off button.
+- Text view and lyrics list: smooth scrolling with momentum; the faster you spin the wheel, the further it travels, and it glides to a stop.
+- Editor: "Start line" (Y) starts a sentence at the playhead without timing any word yet; its first word stays ready for the next stamp (T).
+- Library: new Singles tab (songs without an album, or alone in theirs).
+- Window: no OS title bar. Minimize / maximize / close sit on the far right of the top bar, the empty space of the bar drags the window, double-click maximizes, and the window cannot be made smaller than the layout needs.
+- New loading animation, animated tab switching, and press / hover animations on buttons (shapes morph, spring scale).
+- Speed menu: new "Preserve pitch" switch (saved). On keeps the pitch while the speed changes; off lets the pitch follow the speed.
+- Context menus: important actions are color-coded (delete in red, playback and timing in the accent color, singers, background vocals and removing word timing in their own colors); the rest stay gray.
+
+### Changed
+- Edit metadata now only changes the .lrc header (`[ti:]` `[ar:]` `[al:]` `[aa:]`) and the lyrics text embedded in the file. The audio file's own tags are never rewritten.
+- Library: the Albums tab only shows albums with two or more songs; album songs are ordered by disc and track number.
+- Context menus have rounder corners and open with a smoother animation.
+- Icons use weight 500 (Material Symbols Rounded).
+- Tabs stay loaded and switch instantly (with a very short fade); their state is kept.
+- Waveform: resizing it is smooth and it cannot be made smaller than 220 px. Dragging blocks, timings or the selection box only repaints the waveform; the rest of the editor updates once on release.
+- The speed slider no longer stalls the app or the audio: the audio engine reads the speed without waiting for a lock.
+- Lyrics list: rows no longer animate in while scrolling and only repaint when the current line changes, so scrolling and dragging the waveform stay smooth. The text view refreshes in the background while blocks are dragged.
+
+### Removed
+- "Also write edited metadata" in the export settings (see Edit metadata above).
+
 ## [1.1.0] - 2026-12-19
 ### Added
 - Editor: the right side of the lyrics module shows the lyrics as text (what the .lrc looks like in a text editor), follows every change and can be edited there; the app view updates as you type (Word-level view; Line and Plain are read-only).
@@ -14,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: groups are rounded cards with icons, and the tabs are pills with icons.
 
 ### Changed
-- All icons are now Google Material Symbols (Rounded).
+- All icons are now Google Material Symbols (Rounded), drawn with a heavier weight (play, pause and seek icons filled) so they read well on 4K screens.
 - Lyrics list: the text box grows with the text, and right-clicking anywhere on a row (also over the text) opens the full menu, with Cut / Copy / Paste / Select all at the top.
 - Importing lyrics: words whose end is exactly the next word's start are detected as contiguous, so "Start + end" writes a single tag between them.
 - Player: lines that were already sung are darker than the lines that have not started yet.
@@ -175,15 +201,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First release: Rust core (LRC and enhanced-LRC parsing/export, tag embedding for MP3/FLAC/M4A/OGG/Opus, library scan, cached waveform peaks, pitch-preserving playback 0.25×–1.50×).
 - Flutter UI with Material 3 Expressive styling for Windows and Android.
 
-[Unreleased]: https://github.com/OWNER/lyrics-editor/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/OWNER/lyrics-editor/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/OWNER/lyrics-editor/compare/v0.5.1...v1.0.0
-[0.5.1]: https://github.com/OWNER/lyrics-editor/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/OWNER/lyrics-editor/compare/v0.4.2...v0.5.0
-[0.4.2]: https://github.com/OWNER/lyrics-editor/compare/v0.4.1...v0.4.2
-[0.4.1]: https://github.com/OWNER/lyrics-editor/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/OWNER/lyrics-editor/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/OWNER/lyrics-editor/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/OWNER/lyrics-editor/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/OWNER/lyrics-editor/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/OWNER/lyrics-editor/releases/tag/v0.1.0
+[Unreleased]: https://github.com/marti88oll/Expressive-Lyrics/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.1...v1.0.0
+[0.5.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.2...v0.5.0
+[0.4.2]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/marti88oll/Expressive-Lyrics/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/marti88oll/Expressive-Lyrics/releases/tag/v0.1.0

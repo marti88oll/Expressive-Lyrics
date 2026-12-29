@@ -27,6 +27,9 @@ pub struct TrackInfo {
     /// 0 when unknown / lossy.
     pub bit_depth: u32,
     pub bitrate_kbps: u32,
+    /// Track / disc number inside the album (0 when unknown).
+    pub track_no: u32,
+    pub disc_no: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,6 +66,8 @@ pub fn read_track(path: &Path) -> Result<TrackInfo> {
         sample_rate: tagged.properties().sample_rate().unwrap_or(0),
         bit_depth: tagged.properties().bit_depth().map(u32::from).unwrap_or(0),
         bitrate_kbps: tagged.properties().audio_bitrate().unwrap_or(0),
+        track_no: tag.and_then(|t| t.track()).unwrap_or(0),
+        disc_no: tag.and_then(|t| t.disk()).unwrap_or(0),
     })
 }
 

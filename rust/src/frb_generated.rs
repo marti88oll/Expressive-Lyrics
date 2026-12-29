@@ -711,10 +711,11 @@ fn wire__crate__api__player__player_set_speed_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_speed = <f64>::sse_decode(&mut deserializer);
+            let api_preserve_pitch = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>({
-                    crate::api::player::player_set_speed(api_speed);
+                    crate::api::player::player_set_speed(api_speed, api_preserve_pitch);
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -1299,6 +1300,8 @@ impl SseDecode for crate::tags::TrackInfo {
         let mut var_sampleRate = <u32>::sse_decode(deserializer);
         let mut var_bitDepth = <u32>::sse_decode(deserializer);
         let mut var_bitrateKbps = <u32>::sse_decode(deserializer);
+        let mut var_trackNo = <u32>::sse_decode(deserializer);
+        let mut var_discNo = <u32>::sse_decode(deserializer);
         return crate::tags::TrackInfo {
             path: var_path,
             file_name: var_fileName,
@@ -1313,6 +1316,8 @@ impl SseDecode for crate::tags::TrackInfo {
             sample_rate: var_sampleRate,
             bit_depth: var_bitDepth,
             bitrate_kbps: var_bitrateKbps,
+            track_no: var_trackNo,
+            disc_no: var_discNo,
         };
     }
 }
@@ -1719,6 +1724,8 @@ impl flutter_rust_bridge::IntoDart for crate::tags::TrackInfo {
             self.sample_rate.into_into_dart().into_dart(),
             self.bit_depth.into_into_dart().into_dart(),
             self.bitrate_kbps.into_into_dart().into_dart(),
+            self.track_no.into_into_dart().into_dart(),
+            self.disc_no.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2101,6 +2108,8 @@ impl SseEncode for crate::tags::TrackInfo {
         <u32>::sse_encode(self.sample_rate, serializer);
         <u32>::sse_encode(self.bit_depth, serializer);
         <u32>::sse_encode(self.bitrate_kbps, serializer);
+        <u32>::sse_encode(self.track_no, serializer);
+        <u32>::sse_encode(self.disc_no, serializer);
     }
 }
 

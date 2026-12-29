@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../theme/expressive.dart';
 import 'dialogs.dart';
 import 'lyrics_text_pane.dart';
+import 'smooth_scroll.dart';
 import 'menus.dart';
 import 'suggest_field.dart';
 
@@ -59,11 +60,15 @@ class LyricsPanel extends StatelessWidget {
               flex: 5,
               child: app.lines.isEmpty
                   ? Center(child: Text('No lyrics yet — use “More > Import text”, or right-click the waveform to add lines.', style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center))
-                  : ReorderableListView.builder(
-                      buildDefaultDragHandles: false,
-                      itemCount: app.lines.length,
-                      onReorder: app.reorder,
-                      itemBuilder: (context, i) => _LineRow(key: ValueKey(app.lines[i].id), app: app, index: i),
+                  : SmoothScroll(
+                      builder: (context, controller, physics) => ReorderableListView.builder(
+                        scrollController: controller,
+                        physics: physics,
+                        buildDefaultDragHandles: false,
+                        itemCount: app.lines.length,
+                        onReorder: app.reorder,
+                        itemBuilder: (context, i) => _LineRow(key: ValueKey(app.lines[i].id), app: app, index: i),
+                      ),
                     ),
             ),
             const SizedBox(width: 12),
@@ -121,12 +126,12 @@ class _LineRowState extends State<_LineRow> {
     final l = app.lines[i].line;
     final selected = app.lineSelected(i);
     return ValueListenableBuilder<int>(
-      valueListenable: app.pos,
-      builder: (context, p, _) {
+      valueListenable: app.activeLineN,
+      builder: (context, _, __) {
         final isActive = app.activeLine == i;
         final dying = app.dyingLines.contains(app.lines[i].id);
         return TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: dying ? 0 : 1),
+          tween: Tween(begin: 1, end: dying ? 0 : 1),
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
           builder: (context, v, child) => Opacity(opacity: v, child: Align(heightFactor: v, alignment: Alignment.topCenter, child: child)),

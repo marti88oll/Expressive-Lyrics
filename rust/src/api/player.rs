@@ -5,6 +5,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, SampleRate, StreamConfig};
 use std::path::Path;
 use std::sync::mpsc::{self, Sender};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
@@ -12,7 +13,8 @@ struct Shared {
     audio: Arc<DecodedAudio>,
     st: Stretcher,
     playing: bool,
-    rate: f64,
+    /// Mode the stretcher was last driven in (a change resets its overlap state).
+    last_preserve: bool,
     loop_frames: Option<(f64, f64)>,
     buf: Vec<f32>,
     buf_pos: usize,
@@ -25,6 +27,15 @@ struct Handle {
 }
 
 static PLAYER: Mutex<Option<Handle>> = Mutex::new(None);
+
+// Speed and pitch mode live outside the shared player state: the UI changes them while the audio callback holds the lock to
+// generate audio, and the callback reads them when it prepares its next buffer.
+static RATE_BITS: AtomicU64 = AtomicU64::new(0x3FF0_0000_0000_0000); // 1.0f64
+static PRESERVE_PITCH: AtomicBool = AtomicBool::new(true);
+
+fn rate() -> f64 {
+    f64::from_bits(RATE_BITS.load(Ordering::Relaxed))
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -51,9 +62,19 @@ fn fill(data: &mut [f32], sh: &mut Shared) {
             sh.buf.clear();
             sh.buf_pos = 0;
             let audio = sh.audio.clone();
-            let rate = sh.rate;
+            let rate = rate();
+            let preserve = PRESERVE_PITCH.load(Ordering::Relaxed);
+            if preserve != sh.last_preserve {
+                sh.last_preserve = preserve;
+                let p = sh.st.position();
+                sh.st.set_position(p);
+            }
             let Shared { st, buf, .. } = sh;
-            st.process(&audio.samples, rate, buf);
+            if preserve {
+                st.process(&audio.samples, rate, buf);
+            } else {
+                st.resample(&audio.samples, rate, buf);
+            }
         }
         let n = (data.len() - i).min(sh.buf.len() - sh.buf_pos);
         data[i..i + n].copy_from_slice(&sh.buf[sh.buf_pos..sh.buf_pos + n]);
@@ -144,7 +165,7 @@ pub fn player_load(path: String) -> Result<u32, String> {
     let rate = pick_rate(decoded.sample_rate)?;
     let audio = Arc::new(resample_linear(&decoded, rate));
     let duration = audio.duration_ms();
-    let shared = Arc::new(Mutex::new(Shared { audio, st: Stretcher::new(), playing: false, rate: 1.0, loop_frames: None, buf: vec![], buf_pos: 0 }));
+    let shared = Arc::new(Mutex::new(Shared { audio, st: Stretcher::new(), playing: false, last_preserve: true, loop_frames: None, buf: vec![], buf_pos: 0 }));
     let (stop, join) = spawn_stream(shared.clone(), rate)?;
     *lock(&PLAYER) = Some(Handle { shared, stop, join: Some(join) });
     Ok(duration)
@@ -179,10 +200,12 @@ pub fn player_seek_ms(ms: u32) {
     });
 }
 
-/// Playback speed, clamped to 0.25..=1.50 (pitch preserved).
+/// Playback speed, clamped to 0.25..=1.50. With `preserve_pitch` the pitch stays put (WSOLA time-stretch); without it the
+/// pitch follows the speed (resampling). Lock-free: it never waits for the audio thread.
 #[flutter_rust_bridge::frb(sync)]
-pub fn player_set_speed(speed: f64) {
-    with_player(|s| s.rate = speed.clamp(0.25, 1.5));
+pub fn player_set_speed(speed: f64, preserve_pitch: bool) {
+    RATE_BITS.store(speed.clamp(0.25, 1.5).to_bits(), Ordering::Relaxed);
+    PRESERVE_PITCH.store(preserve_pitch, Ordering::Relaxed);
 }
 
 /// Loops [start_ms, end_ms). Ignored when end <= start.
@@ -205,7 +228,7 @@ pub fn player_clear_loop() {
 pub fn player_position_ms() -> u32 {
     with_player(|s| {
         let pending = (s.buf.len() - s.buf_pos.min(s.buf.len())) as f64 / 2.0;
-        let frame = (s.st.position() - s.rate * pending).max(0.0);
+        let frame = (s.st.position() - rate() * pending).max(0.0);
         (frame * 1000.0 / s.audio.sample_rate as f64) as u32
     })
     .unwrap_or(0)

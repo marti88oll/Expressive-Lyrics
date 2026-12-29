@@ -52,6 +52,13 @@ class _Part {
   double x0 = 0, x1 = 0;
 }
 
+/// One letter of a word: its horizontal extent inside the word and the moment it is sung.
+class _Letter {
+  _Letter(this.x0, this.x1, this.ts, this.te);
+  final double x0, x1;
+  final double ts, te;
+}
+
 /// A visual word: glued syllables ("tur" + "moil;") count as one word.
 class _Word {
   _Word(this.parts) : text = parts.map((p) => p.text).join();
@@ -65,6 +72,7 @@ class _Word {
   late Size size;
   Offset pos = Offset.zero;
   double rowX = 0;
+  List<_Letter> letters = const [];
   final _Spring lift = _Spring(0, k: 55, c: 11);
 }
 
@@ -87,6 +95,10 @@ class _Line {
   final _Spring lit = _Spring(0, k: 150, c: 20);
   final _Spring presence = _Spring(0, k: 150, c: 19);
   final _Spring blur = _Spring(0, k: 110, c: 20);
+  // own scroll position: lines follow the scroll one after another (nearest to the current line first)
+  final _Spring sc = _Spring(0, k: 130, c: 21);
+  double scGoal = double.nan;
+  int scAt = 0;
 }
 
 class _Hit {
@@ -128,6 +140,9 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
   double _t = 0;
   bool _moving = true;
   bool _snapAll = true;
+  bool _snapAllScroll = true;
+  int _prevActive = -1;
+  int _noStaggerUntil = 0;
   Size _size = Size.zero;
   Offset? _hover;
   int _hoverBlock = -1;
@@ -341,6 +356,7 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
       w.dim = TextPainter(text: TextSpan(text: w.text, style: _style(f, color: Colors.white.withValues(alpha: 0.42))), textDirection: TextDirection.ltr)..layout();
       w.white = TextPainter(text: TextSpan(text: w.text, style: _style(f, color: Colors.white)), textDirection: TextDirection.ltr)..layout();
       w.size = Size(w.white.width, w.white.height);
+      w.letters = l.synced && !w.single ? _lettersOf(w) : const [];
       if (x > 0 && x + w.size.width > maxW) {
         rows.add(row);
         row = <_Word>[];
@@ -365,6 +381,34 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
       }
     }
     l.height = math.max(1, rows.length) * lineH;
+  }
+
+  /// Letter extents (from the laid-out text) and the time each letter is sung: a part's time is shared by its letters.
+  List<_Letter> _lettersOf(_Word w) {
+    final raw = <(double, double, double, double)>[]; // x0, x1, ts, te
+    var off = 0;
+    for (final p in w.parts) {
+      final spans = <(int, int)>[];
+      var o = off;
+      for (final r in p.text.runes) {
+        final len = r > 0xFFFF ? 2 : 1;
+        if (String.fromCharCode(r).trim().isNotEmpty) spans.add((o, o + len));
+        o += len;
+      }
+      off = o;
+      final n = spans.length;
+      for (var k = 0; k < n; k++) {
+        final boxes = w.white.getBoxesForSelection(TextSelection(baseOffset: spans[k].$1, extentOffset: spans[k].$2));
+        if (boxes.isEmpty) continue;
+        final dur = math.max(1, p.end - p.start);
+        raw.add((boxes.first.left, boxes.last.right, p.start + dur * k / n, p.start + dur * (k + 1) / n));
+      }
+    }
+    // tile the word: each letter's region runs up to the next letter, so the clips leave no gaps
+    return [
+      for (var k = 0; k < raw.length; k++)
+        _Letter(k == 0 ? -8.0 : raw[k].$1, k == raw.length - 1 ? w.size.width + 8 : raw[k + 1].$1, raw[k].$3, raw[k].$4),
+    ];
   }
 
   double get _maxW => math.max(120.0, _size.width - _padL - _padR);
@@ -524,9 +568,31 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
       }
       _scroll.snap(_scroll.target);
       _snapAll = false;
+      _snapAllScroll = true;
     }
-    moving |= _scroll.step(dt);
+    // lines follow the scroll one after another: the nearest to the current line first, the rest a beat later
+    final goal = _scroll.target;
+    final now = _clock.elapsedMilliseconds;
+    // the wave is for the song moving on to the next line; after a seek (play from a line, clicking the timeline) everything moves together
+    if (_prevActive >= 0 && (active - _prevActive).abs() > 1) _noStaggerUntil = now + 900;
+    _prevActive = active;
+    final stagger = now >= _noStaggerUntil;
+    for (var i = 0; i < blocks.length; i++) {
+      final b = blocks[i];
+      if (_userActive || b.scGoal.isNaN) {
+        b.sc.target = goal;
+        b.scGoal = goal;
+      } else if (b.scGoal != goal) {
+        b.scGoal = goal;
+        b.scAt = stagger ? now + math.min(8, (i - active).abs()) * 42 : now;
+      }
+      if (b.sc.target != b.scGoal && now >= b.scAt) b.sc.target = b.scGoal;
+      moving |= b.sc.target != b.scGoal;
+      if (_snapAllScroll) b.sc.snap(goal);
+    }
+    _snapAllScroll = false;
     for (final b in blocks) {
+      moving |= b.sc.step(dt);
       moving |= b.y.step(dt);
       moving |= _stepLine(b, dt);
       if (!b.interlude) moving |= _liftWords(b, t, dt, b.lit.target > 0.5);
@@ -558,11 +624,10 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
     _size = size;
     _ensureLayout(size.width);
     _hits.clear();
-    final sy = _scroll.x;
     final gap = _F * 0.5;
     for (var i = 0; i < _blocks.length; i++) {
       final b = _blocks[i];
-      final top = b.y.x - sy;
+      final top = b.y.x - b.sc.x;
       final pr = b.presence.x.clamp(0.0, 1.0);
       var extent = b.interlude ? (b.height + gap) * pr : b.height;
       for (final g in b.bgs) {
@@ -606,42 +671,22 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
     if (sigma > 0.35) layerPaint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
     canvas.saveLayer(Rect.fromLTWH(-30, -30, maxW + 60, l.height + 60), layerPaint);
     for (final w in l.words) {
-      final lift = l.synced ? lit * w.lift.x * 2.0 : 0.0;
+      final letterMode = app.playerLetters && l.synced && !w.single && w.letters.isNotEmpty;
+      final lift = (l.synced && !letterMode) ? lit * w.lift.x * 2.0 : 0.0;
       canvas.save();
       canvas.translate(w.pos.dx, w.pos.dy - lift);
       if (l.synced && lit > 0.05 && w.end - w.start >= 1100) _glow(canvas, w, t, l.fontSize, lit);
-      w.dim.paint(canvas, Offset.zero);
-      if (lit > 0.01) {
-        double layerAlpha = lit;
-        if (l.synced && w.single) {
-          // a one-letter word only fades to white
-          final dur = math.max(150.0, math.min((w.end - w.start).toDouble(), 320.0));
-          layerAlpha *= ((t - w.start) / dur).clamp(0.0, 1.0);
-        }
-        if (layerAlpha > 0.01) {
-          final r = Rect.fromLTWH(-8, -8, w.size.width + 16, w.size.height + 16);
-          canvas.saveLayer(r, Paint()..color = Color.fromRGBO(255, 255, 255, layerAlpha));
-          if (!l.synced || w.single) {
-            w.white.paint(canvas, Offset.zero);
-          } else {
-            final f = _front(w, t);
-            if (f >= w.size.width - 0.5) {
-              w.white.paint(canvas, Offset.zero);
-            } else if (f > 0) {
-              canvas.saveLayer(r, Paint());
-              w.white.paint(canvas, Offset.zero);
-              final edge = l.fontSize * 0.45;
-              canvas.drawRect(
-                r,
-                Paint()
-                  ..blendMode = BlendMode.dstIn
-                  ..shader = ui.Gradient.linear(Offset(f - edge, 0), Offset(f, 0), [Colors.white, Colors.white.withValues(alpha: 0)]),
-              );
-              canvas.restore();
-            }
-          }
-          canvas.restore();
-        }
+      double layerAlpha = lit;
+      if (l.synced && w.single) {
+        // a one-letter word only fades to white
+        final dur = math.max(150.0, math.min((w.end - w.start).toDouble(), 320.0));
+        layerAlpha *= ((t - w.start) / dur).clamp(0.0, 1.0);
+      }
+      if (letterMode) {
+        _paintWordLetters(canvas, w, l, t, lit, layerAlpha);
+      } else {
+        w.dim.paint(canvas, Offset.zero);
+        if (lit > 0.01 && layerAlpha > 0.01) _fillWhite(canvas, w, l, t, layerAlpha);
       }
       canvas.restore();
       _hits.add(_Hit(Rect.fromLTWH(_padL + w.pos.dx - 3, top + w.pos.dy - 2, w.size.width + 6, w.size.height + 4), w.start, block, true));
@@ -666,6 +711,72 @@ class _LyricsStageState extends State<LyricsStage> with SingleTickerProviderStat
       }
     }
     return front;
+  }
+
+  /// The white sweep over a word (unchanged from the classic word animation).
+  void _fillWhite(Canvas canvas, _Word w, _Line l, double t, double layerAlpha) {
+    final r = Rect.fromLTWH(-8, -8, w.size.width + 16, w.size.height + 16);
+    canvas.saveLayer(r, Paint()..color = Color.fromRGBO(255, 255, 255, layerAlpha));
+    if (!l.synced || w.single) {
+      w.white.paint(canvas, Offset.zero);
+    } else {
+      final f = _front(w, t);
+      if (f >= w.size.width - 0.5) {
+        w.white.paint(canvas, Offset.zero);
+      } else if (f > 0) {
+        canvas.saveLayer(r, Paint());
+        w.white.paint(canvas, Offset.zero);
+        final edge = l.fontSize * 0.45;
+        canvas.drawRect(
+          r,
+          Paint()
+            ..blendMode = BlendMode.dstIn
+            ..shader = ui.Gradient.linear(Offset(f - edge, 0), Offset(f, 0), [Colors.white, Colors.white.withValues(alpha: 0)]),
+        );
+        canvas.restore();
+      }
+    }
+    canvas.restore();
+  }
+
+  /// Vertical motion of one letter: a soft attack when it is sung and a long, slow release afterwards (0..1).
+  double _env(double t, _Letter k) {
+    if (t <= k.ts) return 0;
+    final u = ((t - k.ts) / 280.0).clamp(0.0, 1.0);
+    final rise = u * u * (3 - 2 * u);
+    final fall = t <= k.te ? 1.0 : math.exp(-(t - k.te) / 450.0);
+    return rise * fall;
+  }
+
+  /// Letter animation: the sweep is the same as the word animation, only the up / down motion is per letter.
+  void _paintWordLetters(Canvas canvas, _Word w, _Line l, double t, double lit, double layerAlpha) {
+    final ls = w.letters;
+    final amp = math.max(3.0, l.fontSize * 0.06) * lit;
+    final r = Rect.fromLTWH(-8, -8, w.size.width + 16, w.size.height + 16);
+    // letters that are not moving are drawn together; moving letters one by one
+    double? runStart;
+    void segment(double x0, double x1, double lift) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTRB(x0, r.top, x1, r.bottom));
+      canvas.translate(0, -lift);
+      w.dim.paint(canvas, Offset.zero);
+      if (lit > 0.01 && layerAlpha > 0.01) _fillWhite(canvas, w, l, t, layerAlpha);
+      canvas.restore();
+    }
+
+    for (var k = 0; k < ls.length; k++) {
+      final lift = amp * _env(t, ls[k]);
+      if (lift < 0.04) {
+        runStart ??= ls[k].x0;
+        if (k == ls.length - 1) segment(runStart, ls[k].x1, 0);
+      } else {
+        if (runStart != null) {
+          segment(runStart, ls[k].x0, 0);
+          runStart = null;
+        }
+        segment(ls[k].x0, ls[k].x1, lift);
+      }
+    }
   }
 
   void _glow(Canvas canvas, _Word w, double t, double f, double lit) {

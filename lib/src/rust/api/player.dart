@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `fill`, `lock`, `pick_rate`, `spawn_stream`, `stop_current`, `with_player`
+// These functions are ignored because they are not marked as `pub`: `fill`, `lock`, `pick_rate`, `rate`, `spawn_stream`, `stop_current`, `with_player`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Handle`, `Shared`
 
 /// Loads a file (paused, at 0). Returns the duration in ms.
@@ -24,9 +24,13 @@ void playerPause() => RustLib.instance.api.crateApiPlayerPlayerPause();
 void playerSeekMs({required int ms}) =>
     RustLib.instance.api.crateApiPlayerPlayerSeekMs(ms: ms);
 
-/// Playback speed, clamped to 0.25..=1.50 (pitch preserved).
-void playerSetSpeed({required double speed}) =>
-    RustLib.instance.api.crateApiPlayerPlayerSetSpeed(speed: speed);
+/// Playback speed, clamped to 0.25..=1.50. With `preserve_pitch` the pitch stays put (WSOLA time-stretch); without it the
+/// pitch follows the speed (resampling). Lock-free: it never waits for the audio thread.
+void playerSetSpeed({required double speed, required bool preservePitch}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetSpeed(
+      speed: speed,
+      preservePitch: preservePitch,
+    );
 
 /// Loops [start_ms, end_ms). Ignored when end <= start.
 void playerSetLoop({required int startMs, required int endMs}) => RustLib

@@ -1,5 +1,5 @@
-//! Real-time WSOLA time-stretcher (pitch-preserving). Operates on interleaved stereo f32.
-//! rate < 1.0 slows down, rate > 1.0 speeds up.
+//! Real-time WSOLA time-stretcher (pitch-preserving) plus a plain resampling path (pitch follows speed).
+//! Operates on interleaved stereo f32. rate < 1.0 slows down, rate > 1.0 speeds up.
 
 pub const HOP: usize = 1024; // output hop (frames); window = 2*HOP
 const TOL: i64 = 512; // search tolerance (frames)
@@ -42,6 +42,25 @@ impl Stretcher {
     pub fn set_position(&mut self, frame: f64) {
         self.pos = frame.max(0.0);
         self.prev_start = None;
+    }
+
+    /// Lightweight alternative to [`process`]: reads the source at `rate` source frames per output frame with linear
+    /// interpolation, so speed and pitch change together. Appends exactly HOP stereo frames and advances the
+    /// position by `rate * HOP` source frames.
+    pub fn resample(&mut self, audio: &[f32], rate: f64, out: &mut Vec<f32>) {
+        let rate = rate.clamp(0.1, 4.0);
+        self.prev_start = None;
+        for i in 0..HOP {
+            let p = self.pos + rate * i as f64;
+            let idx = p.floor() as i64;
+            let frac = (p - idx as f64) as f32;
+            for ch in 0..2 {
+                let a = at(audio, idx, ch);
+                let b = at(audio, idx + 1, ch);
+                out.push(a + (b - a) * frac);
+            }
+        }
+        self.pos += rate * HOP as f64;
     }
 
     /// Appends exactly HOP stereo frames (2*HOP samples) to `out`.
@@ -122,6 +141,22 @@ mod tests {
 
     fn crossings(out: &[f32]) -> usize {
         out.chunks_exact(2).map(|f| f[0]).collect::<Vec<_>>().windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count()
+    }
+
+    #[test]
+    fn resampling_changes_pitch_with_speed() {
+        let sr = 44100;
+        let audio = sine(441.0, sr, 4.0);
+        let mut st = Stretcher::new();
+        let mut out = Vec::new();
+        for _ in 0..40 {
+            st.resample(&audio, 2.0, &mut out);
+        }
+        // 40 hops of 1024 frames at 2x: 441 Hz plays as ~882 Hz
+        let secs = out.len() as f32 / 2.0 / sr as f32;
+        let hz = crossings(&out) as f32 / secs;
+        assert!((hz - 882.0).abs() < 25.0, "got {hz} Hz");
+        assert!((st.position() - 40.0 * 2.0 * HOP as f64).abs() < 1e-6);
     }
 
     #[test]

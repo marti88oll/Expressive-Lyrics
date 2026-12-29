@@ -347,6 +347,13 @@ class _PlayerSettings extends StatelessWidget {
             value: app.playerBlur,
             onChanged: app.setPlayerBlur,
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Letter-by-letter motion'),
+            subtitle: const Text('Each letter rises and settles on its own as it is sung. Off: the whole word rises (classic).'),
+            value: app.playerLetters,
+            onChanged: app.setPlayerLetters,
+          ),
         ]),
         _section(context, 'Background vocals', [
           SwitchListTile(
@@ -387,6 +394,7 @@ class _Shortcuts extends StatelessWidget {
       ('←  /  →', 'Back / forward ${app.seekStepSec} s'),
       ('Shift + ←  /  →', 'Back / forward 1 s'),
       ('T', 'Add timing: stamp the selected word or line at the playhead, then advance'),
+      ('Y', 'Start the sentence only: stamp the line start at the playhead and keep its first word ready for the next T'),
       ('L', 'Loop on / off'),
       ('Home', 'Jump to the start'),
       ('Ctrl + Z', 'Undo'),

@@ -38,7 +38,7 @@ class PlayerPane extends StatelessWidget {
       listenable: app,
       builder: (context, _) {
         final t = app.current;
-        if (app.loading) return const Center(child: CircularProgressIndicator());
+        if (app.loading) return const Center(child: ExLoading(label: 'Loading song'));
         if (t == null) {
           return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -309,7 +309,7 @@ class _Buttons extends StatelessWidget {
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
             transitionBuilder: (c, a) => ScaleTransition(scale: a, child: RotationTransition(turns: Tween<double>(begin: 0.85, end: 1).animate(a), child: c)),
-            child: Icon(app.playing ? Symbols.pause_rounded : Symbols.play_arrow_rounded, key: ValueKey(app.playing), size: 40, color: cs.onPrimaryContainer),
+            child: Icon(app.playing ? Symbols.pause_rounded : Symbols.play_arrow_rounded, key: ValueKey(app.playing), size: 40, fill: 1, color: cs.onPrimaryContainer),
           ),
         ),
         const SizedBox(width: 10),
@@ -325,7 +325,7 @@ class _SeekIcon extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: Colors.white, size: 26),
+        Icon(icon, color: Colors.white, size: 26, fill: 1),
         Text('${label}s', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white70)),
       ]);
 }

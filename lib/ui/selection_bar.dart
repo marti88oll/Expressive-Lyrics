@@ -166,7 +166,7 @@ class _SelectionBarState extends State<SelectionBar> {
                 tonal: false,
                 onPressed: () => line.words.isEmpty ? app.enableWords(app.selLine) : app.disableWords(app.selLine),
               ),
-            IconButton(tooltip: 'Play from here', onPressed: () => app.playFrom(app.selectedTime ?? app.pos.value), icon: const Icon(Symbols.play_circle_rounded)),
+            IconButton(tooltip: 'Play from here', onPressed: () => app.playFrom(app.selectedTime ?? app.pos.value), icon: const Icon(Symbols.play_circle_rounded, fill: 1)),
             IconButton(tooltip: 'Delete', onPressed: app.deleteSelected, icon: const Icon(Symbols.delete_rounded)),
             _moreMenu(),
           ]),

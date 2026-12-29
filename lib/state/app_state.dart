@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -28,19 +29,16 @@ const Object _keep = Object();
 
 /// Copy of a line with some fields replaced (pass `start: null` / `voice: null` to clear them).
 LyricLine cl(LyricLine l, {Object? start = _keep, String? text, List<LyricWord>? words, Object? voice = _keep, bool? isBg}) => LyricLine(
-      startMs: identical(start, _keep) ? l.startMs : start as int?,
-      text: text ?? l.text,
-      words: words ?? l.words,
-      voice: identical(voice, _keep) ? l.voice : voice as String?,
-      isBg: isBg ?? l.isBg,
-    );
+  startMs: identical(start, _keep) ? l.startMs : start as int?,
+  text: text ?? l.text,
+  words: words ?? l.words,
+  voice: identical(voice, _keep) ? l.voice : voice as String?,
+  isBg: isBg ?? l.isBg,
+);
 
 /// Copy of a word (pass `end: null` to clear the end).
-LyricWord cw(LyricWord w, {int? start, Object? end = _keep, String? text}) => LyricWord(
-      startMs: start ?? w.startMs,
-      endMs: identical(end, _keep) ? w.endMs : end as int?,
-      text: text ?? w.text,
-    );
+LyricWord cw(LyricWord w, {int? start, Object? end = _keep, String? text}) =>
+    LyricWord(startMs: start ?? w.startMs, endMs: identical(end, _keep) ? w.endMs : end as int?, text: text ?? w.text);
 
 typedef Snapshot = List<(int, LyricLine)>;
 
@@ -77,7 +75,7 @@ class AppState extends ChangeNotifier {
   List<String> scanErrors = [];
   bool scanning = false;
   String query = '';
-  String libView = 'songs'; // songs | albums | folders
+  String libView = 'songs'; // songs | albums | singles | folders
   String? message;
 
   // ---- editor ----
@@ -88,8 +86,19 @@ class AppState extends ChangeNotifier {
   Waveform? waveform;
   int durationMs = 0;
   final ValueNotifier<int> pos = ValueNotifier(0);
+
+  /// Index of the line being sung; notifies only when it changes (list rows listen to this, not to every position tick).
+  final ValueNotifier<int> activeLineN = ValueNotifier(-1);
+
+  AppState() {
+    pos.addListener(() {
+      final a = activeLine;
+      if (a != activeLineN.value) activeLineN.value = a;
+    });
+  }
   bool playing = false;
   double speed = 1.0;
+  bool preservePitch = true; // false: pitch follows the speed (plain resampling)
   int? loopA, loopB;
   bool loopOn = false;
   // selection: primary (selLine/selWord) + a set of (line id, word) for multi-select
@@ -135,6 +144,8 @@ class AppState extends ChangeNotifier {
   bool playerKeepBg = false; // background vocals stay after they are sung
   bool playerAlwaysBg = false; // background vocals always visible
   bool playerBgOnScroll = true; // show them while scrolling so they can be clicked
+  bool playerLetters = true; // Player: up/down motion per letter (false = classic per-word motion)
+  bool colorCodeText = true; // colors in the lyrics text view
   bool playerBlur = true; // progressive blur on lines that are not playing
   bool songLoop = false; // loop the whole song
   bool rgbWave = false; // Rekordbox-style colour by frequency
@@ -181,8 +192,33 @@ class AppState extends ChangeNotifier {
   }
 
   void endEdit() {
+    if (!_batch) return;
     _batch = false;
     _autoSortIfNeeded();
+    notifyListeners(); // one full notification for the whole drag
+  }
+
+  /// Bumped by notifications that happen during a pointer drag: only the waveform listens to it.
+  final ValueNotifier<int> waveformTick = ValueNotifier(0);
+  bool _quiet = false;
+
+  /// While a drag is going on (an edit batch or a selection box), changes only wake the waveform instead of every listener
+  /// (lyrics list, text view, panels...); [endEdit] / [endQuiet] send the normal notification once.
+  @override
+  void notifyListeners() {
+    if (_batch || _quiet) {
+      waveformTick.value++;
+      return;
+    }
+    super.notifyListeners();
+  }
+
+  void beginQuiet() => _quiet = true;
+
+  void endQuiet() {
+    if (!_quiet) return;
+    _quiet = false;
+    notifyListeners();
   }
 
   void _restore(Snapshot s) {
@@ -272,7 +308,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addFiles() async {
-    final res = await FilePicker.platform.pickFiles(allowMultiple: true, type: FileType.custom, allowedExtensions: ['mp3', 'flac', 'm4a', 'aac', 'ogg', 'opus', 'wav']);
+    final res = await FilePicker.platform.pickFiles(
+      allowMultiple: true,
+      type: FileType.custom,
+      allowedExtensions: ['mp3', 'flac', 'm4a', 'aac', 'ogg', 'opus', 'wav'],
+    );
     if (res == null) return;
     await importPaths(res.paths.whereType<String>().toList());
   }
@@ -330,11 +370,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final cache = '${(await dataDir()).path}${Platform.pathSeparator}peaks';
-      final results = await Future.wait<Object>([
-        playerLoad(path: t.path),
-        getWaveform(path: t.path, cacheDir: cache),
-        loadLyrics(path: t.path),
-      ]);
+      final results = await Future.wait<Object>([playerLoad(path: t.path), getWaveform(path: t.path, cacheDir: cache), loadLyrics(path: t.path)]);
       durationMs = results[0] as int;
       waveform = results[1] as Waveform;
       transients = detectTransients(waveform!);
@@ -343,7 +379,7 @@ class AppState extends ChangeNotifier {
       final loaded = results[2] as LoadedLyrics;
       meta = [for (final m in loaded.lyrics.meta) LyricsMetaEntry(m.key, m.value)];
       lines = [for (final l in _normalizeEnds(loaded.lyrics.lines)) EditLine(_nextId++, l)];
-      playerSetSpeed(speed: speed);
+      playerSetSpeed(speed: speed, preservePitch: preservePitch);
       pos.value = 0;
       if (songLoop) _applyLoop();
       _startTicker();
@@ -404,9 +440,18 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void setSpeed(double s) {
+  /// `commit: false` while a slider is being dragged: only the audio engine changes (lock-free); call again with the final
+  /// value (commit) so the rest of the UI settles once.
+  void setSpeed(double s, {bool commit = true}) {
     speed = (s.clamp(0.25, 1.5) * 100).round() / 100;
-    playerSetSpeed(speed: speed);
+    playerSetSpeed(speed: speed, preservePitch: preservePitch);
+    if (commit) notifyListeners();
+  }
+
+  void setPreservePitch(bool v) {
+    preservePitch = v;
+    playerSetSpeed(speed: speed, preservePitch: v);
+    _save();
     notifyListeners();
   }
 
@@ -469,7 +514,6 @@ class AppState extends ChangeNotifier {
     _save();
     notifyListeners();
   }
-
 
   void clearMessage() => message = null;
 
@@ -709,8 +753,12 @@ class AppState extends ChangeNotifier {
   // ===================== auto sort =====================
   void _autoSortIfNeeded() {
     if (!autoSort || _batch) return;
-    final idx = [for (var i = 0; i < lines.length; i++) if (lines[i].line.startMs != null) i];
-    final sorted = [...idx]..sort((x, y) {
+    final idx = [
+      for (var i = 0; i < lines.length; i++)
+        if (lines[i].line.startMs != null) i,
+    ];
+    final sorted = [...idx]
+      ..sort((x, y) {
         final c = lines[x].line.startMs!.compareTo(lines[y].line.startMs!);
         return c != 0 ? c : x.compareTo(y);
       });
@@ -728,7 +776,10 @@ class AppState extends ChangeNotifier {
   bool get bgEnabled => style.bgStyle != BgStyle.omit;
 
   // ===================== selection =====================
-  Lyrics toLyrics() => Lyrics(lines: [for (final e in lines) e.line], meta: [for (final m in meta) LrcMeta(key: m.key, value: m.value)]);
+  Lyrics toLyrics() => Lyrics(
+    lines: [for (final e in lines) e.line],
+    meta: [for (final m in meta) LrcMeta(key: m.key, value: m.value)],
+  );
 
   List<LyricLine> get plainLines => [for (final e in lines) e.line];
 
@@ -892,7 +943,11 @@ class AppState extends ChangeNotifier {
     _push();
     final l = lines[i].line;
     final d = l.startMs == null ? 0 : ms - l.startMs!;
-    lines[i].line = cl(l, start: ms, words: [for (final w in l.words) cw(w, start: math.max(0, w.startMs + d), end: w.endMs == null ? null : math.max(0, w.endMs! + d))]);
+    lines[i].line = cl(
+      l,
+      start: ms,
+      words: [for (final w in l.words) cw(w, start: math.max(0, w.startMs + d), end: w.endMs == null ? null : math.max(0, w.endMs! + d))],
+    );
     _autoSortIfNeeded();
     notifyListeners();
   }
@@ -941,12 +996,18 @@ class AppState extends ChangeNotifier {
   /// Moves every selected line/word by `delta` ms (call inside beginEdit/endEdit).
   void shiftSelected(int delta) {
     final items = selItems;
-    final lineItems = {for (final it in items) if (it.$2 < 0) it.$1};
+    final lineItems = {
+      for (final it in items)
+        if (it.$2 < 0) it.$1,
+    };
     for (final i in lineItems) {
       final s = lines[i].line.startMs;
       if (s != null) setLineStart(i, math.max(0, s + delta));
     }
-    final words = [for (final it in items) if (it.$2 >= 0 && !lineItems.contains(it.$1)) it];
+    final words = [
+      for (final it in items)
+        if (it.$2 >= 0 && !lineItems.contains(it.$1)) it,
+    ];
     if (delta > 0) words.sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : y.$2.compareTo(x.$2));
     for (final (i, w) in words) {
       if (w < lines[i].line.words.length) setWordStart(i, w, math.max(0, lines[i].line.words[w].startMs + delta));
@@ -1088,10 +1149,13 @@ class AppState extends ChangeNotifier {
   void deleteLine(int i) {
     if (i < 0 || i >= lines.length) return;
     final id = lines[i].id;
-    _animateRemoval(lineIds: {id}, apply: () {
-      final idx = lines.indexWhere((e) => e.id == id);
-      if (idx >= 0) _deleteLineNow(idx);
-    });
+    _animateRemoval(
+      lineIds: {id},
+      apply: () {
+        final idx = lines.indexWhere((e) => e.id == id);
+        if (idx >= 0) _deleteLineNow(idx);
+      },
+    );
   }
 
   void _deleteLineNow(int i) {
@@ -1121,8 +1185,14 @@ class AppState extends ChangeNotifier {
     if (selCount > 1) {
       _push();
       final items = selItems;
-      final lineItems = {for (final it in items) if (it.$2 < 0) it.$1};
-      final words = [for (final it in items) if (it.$2 >= 0 && !lineItems.contains(it.$1)) it]..sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : y.$2.compareTo(x.$2));
+      final lineItems = {
+        for (final it in items)
+          if (it.$2 < 0) it.$1,
+      };
+      final words = [
+        for (final it in items)
+          if (it.$2 >= 0 && !lineItems.contains(it.$1)) it,
+      ]..sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : y.$2.compareTo(x.$2));
       for (final (i, w) in words) {
         final l = lines[i].line;
         if (w >= l.words.length) continue;
@@ -1181,10 +1251,13 @@ class AppState extends ChangeNotifier {
   void deleteWord(int i, int w) {
     if (i < 0 || i >= lines.length || w < 0 || w >= lines[i].line.words.length) return;
     final id = lines[i].id;
-    _animateRemoval(wordKeys: {(id, w)}, apply: () {
-      final idx = lines.indexWhere((e) => e.id == id);
-      if (idx >= 0) _deleteWordNow(idx, w);
-    });
+    _animateRemoval(
+      wordKeys: {(id, w)},
+      apply: () {
+        final idx = lines.indexWhere((e) => e.id == id);
+        if (idx >= 0) _deleteWordNow(idx, w);
+      },
+    );
   }
 
   void _deleteWordNow(int i, int w) {
@@ -1226,7 +1299,10 @@ class AppState extends ChangeNotifier {
 
   /// Plain lyrics (one line per row) or a pasted LRC (timestamps, `<..>` word tags, `v1:`/`v2:` tags and `[bg:]` lines are detected).
   Future<void> importPlainText(String text) async {
-    final looksLrc = RegExp(r'\[\s*\d{1,4}:\d{2}').hasMatch(text) || RegExp(r'<\s*\d{1,4}:\d{2}').hasMatch(text) || RegExp(r'^\s*\[bg:', multiLine: true, caseSensitive: false).hasMatch(text);
+    final looksLrc =
+        RegExp(r'\[\s*\d{1,4}:\d{2}').hasMatch(text) ||
+        RegExp(r'<\s*\d{1,4}:\d{2}').hasMatch(text) ||
+        RegExp(r'^\s*\[bg:', multiLine: true, caseSensitive: false).hasMatch(text);
     final l = looksLrc ? parseLrcText(text: text) : await plainToLyrics(text: text);
     _push();
     lines = [for (final x in _normalizeEnds(l.lines)) EditLine(_nextId++, x)];
@@ -1246,6 +1322,18 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       toast('Could not read the file: $e');
     }
+  }
+
+  void setPlayerLetters(bool v) {
+    playerLetters = v;
+    _save();
+    notifyListeners();
+  }
+
+  void setColorCodeText(bool v) {
+    colorCodeText = v;
+    _save();
+    notifyListeners();
   }
 
   /// Format shown (and copied) from the text view.
@@ -1291,7 +1379,19 @@ class AppState extends ChangeNotifier {
   void applyLyricsText(String text, String previous) {
     if (text == previous) return;
     final old = parseLrcText(text: previous).lines;
-    final nu = _normalizeEnds(parseLrcText(text: text).lines);
+    final parsedNew = parseLrcText(text: text);
+    final nu = _normalizeEnds(parsedNew.lines);
+    final newMeta = [for (final m in parsedNew.meta) LyricsMetaEntry(m.key, m.value)];
+    final metaChanged =
+        newMeta.length != meta.length ||
+        [
+          for (var k = 0; k < newMeta.length; k++)
+            if (newMeta[k].key != meta[k].key || newMeta[k].value != meta[k].value) k,
+        ].isNotEmpty;
+    if (metaChanged) {
+      meta = newMeta;
+      dirty = true;
+    }
     final inSync = old.length == lines.length; // otherwise (blank rows etc.) everything is replaced
     final os = inSync ? [for (final l in old) _sig(l)] : <String>[];
     final ns = [for (final l in nu) _sig(l)];
@@ -1303,17 +1403,16 @@ class AppState extends ChangeNotifier {
     while (suf < os.length - pre && suf < ns.length - pre && os[os.length - 1 - suf] == ns[ns.length - 1 - suf]) {
       suf++;
     }
-    if (inSync && pre == os.length && pre == ns.length) return;
+    if (inSync && pre == os.length && pre == ns.length) {
+      if (metaChanged) notifyListeners();
+      return;
+    }
     final now = DateTime.now();
     if (!(_textKey == -2 && now.difference(_textAt).inMilliseconds < 1200)) _push();
     _textKey = -2;
     _textAt = now;
     final selIds = {for (final it in selItems) lines[it.$1].id};
-    lines = [
-      ...lines.sublist(0, pre),
-      for (final l in nu.sublist(pre, ns.length - suf)) EditLine(_nextId++, l),
-      ...lines.sublist(lines.length - suf),
-    ];
+    lines = [...lines.sublist(0, pre), for (final l in nu.sublist(pre, ns.length - suf)) EditLine(_nextId++, l), ...lines.sublist(lines.length - suf)];
     if (selIds.isNotEmpty && lines.every((e) => !selIds.contains(e.id))) {
       selLine = selWord = -1;
     } else if (selLine >= lines.length) {
@@ -1341,6 +1440,21 @@ class AppState extends ChangeNotifier {
       setWordStart(i, w, pos.value, clamp: false);
       _advance(i, w);
     }
+  }
+
+  /// Starts the selected sentence at the playhead without timing any word yet: the first word stays selected so the
+  /// next stamp times it.
+  void startLine() {
+    if (lines.isEmpty) return;
+    if (!hasSelection) {
+      final firstUntimed = lines.indexWhere((e) => e.line.startMs == null);
+      selLine = firstUntimed >= 0 ? firstUntimed : 0;
+    }
+    final i = selLine;
+    setLineStart(i, pos.value);
+    selLine = i;
+    selWord = lines[i].line.words.isEmpty ? -1 : 0;
+    notifyListeners();
   }
 
   void _advance(int i, int w) {
@@ -1487,7 +1601,10 @@ class AppState extends ChangeNotifier {
       // words of one line: copies are added to the same line at the shifted time
       final li = items.first.$1;
       final l = lines[li].line;
-      final ws = {for (final it in items) if (it.$1 == li && it.$2 < l.words.length) it.$2}.toList()..sort();
+      final ws = {
+        for (final it in items)
+          if (it.$1 == li && it.$2 < l.words.length) it.$2,
+      }.toList()..sort();
       if (ws.isEmpty) return;
       final minStart = ws.map((w) => l.words[w].startMs).reduce(math.min);
       final d = math.max(delta, -minStart);
@@ -1500,7 +1617,8 @@ class AppState extends ChangeNotifier {
           }(),
       ];
       final all = [...l.words, ...copies];
-      final order = List<int>.generate(all.length, (i) => i)..sort((x, y) => all[x].startMs != all[y].startMs ? all[x].startMs.compareTo(all[y].startMs) : x.compareTo(y));
+      final order = List<int>.generate(all.length, (i) => i)
+        ..sort((x, y) => all[x].startMs != all[y].startMs ? all[x].startMs.compareTo(all[y].startMs) : x.compareTo(y));
       final merged = [for (final i in order) all[i]];
       lines[li].line = cl(l, text: _joinText(merged), words: merged);
       notifyListeners();
@@ -1517,16 +1635,25 @@ class AppState extends ChangeNotifier {
       }
     }
     final idx = unit.toList()..sort();
-    final starts = [for (final i in idx) if (lines[i].line.startMs != null) lines[i].line.startMs!];
+    final starts = [
+      for (final i in idx)
+        if (lines[i].line.startMs != null) lines[i].line.startMs!,
+    ];
     if (starts.isEmpty) return;
     final d = math.max(delta, -starts.reduce(math.min));
     final copies = <EditLine>[];
     for (final i in idx) {
       final l = lines[i].line;
-      copies.add(EditLine(
-        _nextId++,
-        cl(l, start: l.startMs == null ? null : l.startMs! + d, words: [for (final w in l.words) cw(w, start: w.startMs + d, end: w.endMs == null ? null : w.endMs! + d)]),
-      ));
+      copies.add(
+        EditLine(
+          _nextId++,
+          cl(
+            l,
+            start: l.startMs == null ? null : l.startMs! + d,
+            words: [for (final w in l.words) cw(w, start: w.startMs + d, end: w.endMs == null ? null : w.endMs! + d)],
+          ),
+        ),
+      );
     }
     _dupCopyIds = [for (final c in copies) c.id];
     lines.insertAll(idx.last + 1, copies);
@@ -1561,7 +1688,10 @@ class AppState extends ChangeNotifier {
 
   // ===================== multi-selection actions =====================
   void setVoiceSelected(String? v) {
-    final idx = [for (final i in selLines) if (!lines[i].line.isBg) i];
+    final idx = [
+      for (final i in selLines)
+        if (!lines[i].line.isBg) i,
+    ];
     if (idx.isEmpty) return;
     _push();
     for (final i in idx) {
@@ -1672,7 +1802,7 @@ class AppState extends ChangeNotifier {
           if (l.words[k].endMs != null)
             l.words[k]
           else
-            cw(l.words[k], end: k + 1 < l.words.length ? l.words[k + 1].startMs : (lineEnd ?? l.words[k].startMs + 600))
+            cw(l.words[k], end: k + 1 < l.words.length ? l.words[k + 1].startMs : (lineEnd ?? l.words[k].startMs + 600)),
       ];
       n += l.words.where((w) => w.endMs == null).length;
       e.line = cl(l, words: words);
@@ -1772,9 +1902,12 @@ class AppState extends ChangeNotifier {
       playerAlwaysBg = m['playerAlwaysBg'] == true;
       playerBgOnScroll = m['playerBgOnScroll'] != false;
       playerBlur = m['playerBlur'] != false;
+      preservePitch = m['preservePitch'] != false;
+      colorCodeText = m['colorCodeText'] != false;
+      playerLetters = m['playerLetters'] != false;
       oled = m['oled'] == true;
       final lv = m['libView'];
-      libView = (lv is String && ['songs', 'albums', 'folders'].contains(lv)) ? lv : 'songs';
+      libView = (lv is String && ['songs', 'albums', 'singles', 'folders'].contains(lv)) ? lv : 'songs';
       splitWordLanes = m['splitWordLanes'] == true;
       laneBySinger = m['laneBySinger'] == true;
       refreshCover = m['refreshCover'] != false;
@@ -1802,38 +1935,43 @@ class AppState extends ChangeNotifier {
       try {
         final f = await _settingsFile();
         await f.create(recursive: true);
-        await f.writeAsString(jsonEncode({
-          'theme': themeMode.name,
-          'seekStep': seekStepSec,
-          'showWordEnds': showWordEnds,
-          'snapPlayhead': snapToPlayhead,
-          'snapGrid': snapToGrid,
-          'snapTransient': snapToTransient,
-          'autoSort': autoSort,
-          'rgbWave': rgbWave,
-          'detailedWave': detailedWave,
-          'playerBg': playerBg,
-          'playerKeepBg': playerKeepBg,
-          'playerAlwaysBg': playerAlwaysBg,
-          'playerBgOnScroll': playerBgOnScroll,
-          'playerBlur': playerBlur,
-          'oled': oled,
-          'libView': libView,
-          'splitWordLanes': splitWordLanes,
-          'laneBySinger': laneBySinger,
-          'refreshCover': refreshCover,
-          'id3v23': id3v23,
-          'waveFraction': waveFraction,
-          'songGrid': _songGrid,
-          'embed': embed,
-          'sidecar': sidecar,
-          'embedFormat': embedFormat.name,
-          'sidecarFormat': sidecarFormat.name,
-          'wordTags': style.wordTags.name,
-          'includeVoice': style.includeVoice,
-          'bgStyle': style.bgStyle.name,
-          'precision': style.precision.name,
-        }));
+        await f.writeAsString(
+          jsonEncode({
+            'theme': themeMode.name,
+            'seekStep': seekStepSec,
+            'showWordEnds': showWordEnds,
+            'snapPlayhead': snapToPlayhead,
+            'snapGrid': snapToGrid,
+            'snapTransient': snapToTransient,
+            'autoSort': autoSort,
+            'rgbWave': rgbWave,
+            'detailedWave': detailedWave,
+            'playerBg': playerBg,
+            'playerKeepBg': playerKeepBg,
+            'playerAlwaysBg': playerAlwaysBg,
+            'playerBgOnScroll': playerBgOnScroll,
+            'playerBlur': playerBlur,
+            'preservePitch': preservePitch,
+            'colorCodeText': colorCodeText,
+            'playerLetters': playerLetters,
+            'oled': oled,
+            'libView': libView,
+            'splitWordLanes': splitWordLanes,
+            'laneBySinger': laneBySinger,
+            'refreshCover': refreshCover,
+            'id3v23': id3v23,
+            'waveFraction': waveFraction,
+            'songGrid': _songGrid,
+            'embed': embed,
+            'sidecar': sidecar,
+            'embedFormat': embedFormat.name,
+            'sidecarFormat': sidecarFormat.name,
+            'wordTags': style.wordTags.name,
+            'includeVoice': style.includeVoice,
+            'bgStyle': style.bgStyle.name,
+            'precision': style.precision.name,
+          }),
+        );
       } catch (_) {}
     }());
   }
@@ -1853,6 +1991,8 @@ class AppState extends ChangeNotifier {
     playerAlwaysBg = false;
     playerBgOnScroll = true;
     playerBlur = true;
+    colorCodeText = true;
+    playerLetters = true;
     oled = false;
     splitWordLanes = false;
     laneBySinger = false;
@@ -1906,14 +2046,45 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveMetadata() => _export(metadata: true, embedLyrics: false, lrcFile: false);
+  /// Value of an LRC header entry (`ti`, `ar`, `al`, `aa`...), or null.
+  String? metaValue(String key) {
+    for (final m in meta) {
+      if (m.key == key) return m.value;
+    }
+    return null;
+  }
 
-  Future<void> export() => _export(metadata: writeMetadata, embedLyrics: embed, lrcFile: sidecar);
+  /// Sets (or, when empty, removes) LRC header entries. New entries go to the top of the header in the given order.
+  void setMetaFields(Map<String, String> values) {
+    final next = [...meta];
+    var at = 0;
+    values.forEach((k, v) {
+      final value = v.trim();
+      final i = next.indexWhere((m) => m.key == k);
+      if (value.isEmpty) {
+        if (i >= 0) next.removeAt(i);
+      } else if (i >= 0) {
+        next[i] = LyricsMetaEntry(k, value);
+      } else {
+        next.insert(math.min(at, next.length), LyricsMetaEntry(k, value));
+        at++;
+      }
+    });
+    meta = next;
+    dirty = true;
+    notifyListeners();
+  }
 
-  Future<void> _export({required bool metadata, required bool embedLyrics, required bool lrcFile}) async {
+  /// Metadata (title / artist / album) lives in the .lrc header and in the embedded lyrics text only;
+  /// the audio file's own tags are never rewritten.
+  Future<void> saveMetadata() => _export(embedLyrics: embed, lrcFile: sidecar);
+
+  Future<void> export() => _export(embedLyrics: embed, lrcFile: sidecar);
+
+  Future<void> _export({required bool embedLyrics, required bool lrcFile}) async {
     final t = current;
     if (t == null) return;
-    if (!embedLyrics && !lrcFile && !metadata) {
+    if (!embedLyrics && !lrcFile) {
       message = 'Nothing selected to export. Open Export settings to choose targets.';
       notifyListeners();
       return;
@@ -1924,7 +2095,7 @@ class AppState extends ChangeNotifier {
           audioPath: t.path,
           lyrics: toLyrics(),
           tags: tags,
-          writeMetadata: metadata,
+          writeMetadata: false,
           embedLyrics: embedLyrics,
           embedFormat: embedFormat,
           writeSidecar: lrcFile,
@@ -1939,7 +2110,6 @@ class AppState extends ChangeNotifier {
         if (report.embedded) 'Embedded in tags',
         if (report.coverRefreshed) 'Cover art refreshed',
         if (report.sidecarPath != null) 'Saved ${report.sidecarPath}',
-        if (metadata) 'Metadata updated',
       ];
       message = '${parts.join(' · ')}${report.warnings.isEmpty ? '' : '\n${report.warnings.join('\n')}'}';
       dirty = false;

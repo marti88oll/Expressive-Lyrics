@@ -8,11 +8,49 @@ import '../src/rust/tags.dart';
 import '../state/app_state.dart';
 import 'dialogs.dart';
 
-PopupMenuItem<String> mi(String v, IconData i, String l) => PopupMenuItem<String>(value: v, height: 40, child: Row(children: [Icon(i, size: 18), const SizedBox(width: 12), Text(l)]));
+/// Important actions are colored (delete = red, playback / timing = accent, singers and background vocals = their own hue,
+/// removing timing = amber); everything else stays gray.
+Color _menuColor(ColorScheme cs, String v, String l) {
+  switch (v) {
+    case 'delLine':
+    case 'delWord':
+    case 'delBg':
+    case 'delete':
+    case 'remove':
+      return cs.error;
+    case 'play':
+    case 'stamp':
+    case 'setEnd':
+    case 'addHere':
+    case 'open':
+      return cs.primary;
+    case 'noWords':
+      return const Color(0xFFFFB74D);
+    case 'words':
+      return l.startsWith('Remove') ? const Color(0xFFFFB74D) : cs.primary;
+    case 'v1':
+    case 'v2':
+      return cs.tertiary;
+    case 'addBg':
+    case 'toggleBg':
+      return cs.secondary;
+    default:
+      return cs.onSurfaceVariant;
+  }
+}
+
+PopupMenuItem<String> mi(String v, IconData i, String l) => PopupMenuItem<String>(
+      value: v,
+      height: 40,
+      child: Builder(builder: (ctx) {
+        final c = _menuColor(Theme.of(ctx).colorScheme, v, l);
+        return Row(children: [Icon(i, size: 18, color: c), const SizedBox(width: 12), Text(l, style: TextStyle(color: c))]);
+      }),
+    );
 
 Future<String?> _show(BuildContext context, Offset g, List<PopupMenuEntry<String>> items) {
   final box = Overlay.of(context).context.findRenderObject() as RenderBox;
-  return showMenu<String>(context: context, position: RelativeRect.fromRect(Rect.fromLTWH(g.dx, g.dy, 0, 0), Offset.zero & box.size), items: items);
+  return showMenu<String>(context: context, position: RelativeRect.fromRect(Rect.fromLTWH(g.dx, g.dy, 0, 0), Offset.zero & box.size), items: items, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)), popUpAnimationStyle: AnimationStyle(duration: const Duration(milliseconds: 260), reverseDuration: const Duration(milliseconds: 140), curve: Curves.easeOutCubic));
 }
 
 /// Context menu for a lyric line or (when `word >= 0`) one of its words.

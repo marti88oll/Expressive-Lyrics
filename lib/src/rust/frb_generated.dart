@@ -146,7 +146,10 @@ abstract class RustLibApi extends BaseApi {
 
   void crateApiPlayerPlayerSetLoop({required int startMs, required int endMs});
 
-  void crateApiPlayerPlayerSetSpeed({required double speed});
+  void crateApiPlayerPlayerSetSpeed({
+    required double speed,
+    required bool preservePitch,
+  });
 
   Future<void> crateApiPlayerPlayerUnload();
 
@@ -698,12 +701,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiPlayerPlayerSetSpeed({required double speed}) {
+  void crateApiPlayerPlayerSetSpeed({
+    required double speed,
+    required bool preservePitch,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_64(speed, serializer);
+          sse_encode_bool(preservePitch, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
@@ -711,14 +718,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiPlayerPlayerSetSpeedConstMeta,
-        argValues: [speed],
+        argValues: [speed, preservePitch],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiPlayerPlayerSetSpeedConstMeta =>
-      const TaskConstMeta(debugName: "player_set_speed", argNames: ["speed"]);
+      const TaskConstMeta(
+        debugName: "player_set_speed",
+        argNames: ["speed", "preservePitch"],
+      );
 
   @override
   Future<void> crateApiPlayerPlayerUnload() {
@@ -1164,8 +1174,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TrackInfo dco_decode_track_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return TrackInfo(
       path: dco_decode_String(arr[0]),
       fileName: dco_decode_String(arr[1]),
@@ -1180,6 +1190,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sampleRate: dco_decode_u_32(arr[10]),
       bitDepth: dco_decode_u_32(arr[11]),
       bitrateKbps: dco_decode_u_32(arr[12]),
+      trackNo: dco_decode_u_32(arr[13]),
+      discNo: dco_decode_u_32(arr[14]),
     );
   }
 
@@ -1587,6 +1599,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sampleRate = sse_decode_u_32(deserializer);
     var var_bitDepth = sse_decode_u_32(deserializer);
     var var_bitrateKbps = sse_decode_u_32(deserializer);
+    var var_trackNo = sse_decode_u_32(deserializer);
+    var var_discNo = sse_decode_u_32(deserializer);
     return TrackInfo(
       path: var_path,
       fileName: var_fileName,
@@ -1601,6 +1615,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sampleRate: var_sampleRate,
       bitDepth: var_bitDepth,
       bitrateKbps: var_bitrateKbps,
+      trackNo: var_trackNo,
+      discNo: var_discNo,
     );
   }
 
@@ -1958,6 +1974,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.sampleRate, serializer);
     sse_encode_u_32(self.bitDepth, serializer);
     sse_encode_u_32(self.bitrateKbps, serializer);
+    sse_encode_u_32(self.trackNo, serializer);
+    sse_encode_u_32(self.discNo, serializer);
   }
 
   @protected

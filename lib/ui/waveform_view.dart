@@ -59,6 +59,7 @@ class _WaveformViewState extends State<WaveformView> {
   // rubber-band selection (drag on empty space inside the lanes)
   bool _boxing = false;
   bool _boxAdd = false;
+  bool _boxQuiet = false;
   Offset _boxA = Offset.zero;
   Rect? _box;
   Set<(int, int)> _boxBase = {};
@@ -232,6 +233,10 @@ class _WaveformViewState extends State<WaveformView> {
     }
     if (!_moved) return;
     if (_boxing) {
+      if (!_boxQuiet) {
+        _boxQuiet = true;
+        app.beginQuiet(); // the selection preview only repaints the waveform; everything else updates on release
+      }
       final r = Rect.fromPoints(_boxA, e.localPosition);
       _box = r;
       app.selectItems({..._boxBase, ..._itemsIn(r)});
@@ -293,6 +298,10 @@ class _WaveformViewState extends State<WaveformView> {
 
   void _finish() {
     _boxing = false;
+    if (_boxQuiet) {
+      _boxQuiet = false;
+      app.endQuiet();
+    }
     if (_box != null) {
       _box = null;
       if (mounted) setState(() {});
@@ -382,7 +391,7 @@ class _WaveformViewState extends State<WaveformView> {
                 onDoubleTapDown: (d) => _editAt(d.localPosition),
                 onDoubleTap: () {},
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([app, app.pos, app.animTick]),
+                  listenable: Listenable.merge([app, app.waveformTick, app.pos, app.animTick]),
                   builder: (context, _) {
                     final p = app.pos.value.toDouble();
                     if (app.playing && !_moved && (p < scrollMs || p > scrollMs + viewMs * 0.9)) {

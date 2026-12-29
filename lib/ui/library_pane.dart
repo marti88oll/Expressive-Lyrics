@@ -36,15 +36,50 @@ class _LibraryPaneState extends State<LibraryPane> {
   AppState get app => widget.app;
   static const _virtualFiles = '::files';
 
+  String _trackAlbumKey(TrackInfo t) => '${t.album!.trim().toLowerCase()}|${(t.albumArtist ?? t.artist ?? '').trim().toLowerCase()}';
+
+  /// Songs per album over the whole library (not just the filtered list), so searching never turns an album into a single.
+  Map<String, int> _albumSizes() {
+    final m = <String, int>{};
+    for (final t in app.tracks) {
+      if ((t.album ?? '').trim().isEmpty) continue;
+      m.update(_trackAlbumKey(t), (n) => n + 1, ifAbsent: () => 1);
+    }
+    return m;
+  }
+
+  /// A song is a single when it has no album or is the only song of its album.
+  List<TrackInfo> _singles(List<TrackInfo> list) {
+    final sizes = _albumSizes();
+    return [
+      for (final t in list)
+        if ((t.album ?? '').trim().isEmpty || (sizes[_trackAlbumKey(t)] ?? 0) < 2) t,
+    ]..sort((a, b) => (a.title ?? a.fileName).toLowerCase().compareTo((b.title ?? b.fileName).toLowerCase()));
+  }
+
+  /// Albums have at least two songs; everything else is a single.
   List<_Album> _albums(List<TrackInfo> list) {
+    final sizes = _albumSizes();
     final map = <String, _Album>{};
     for (final t in list) {
-      final title = (t.album ?? '').trim().isEmpty ? 'Unknown album' : t.album!.trim();
+      if ((t.album ?? '').trim().isEmpty) continue;
+      final key = _trackAlbumKey(t);
+      if ((sizes[key] ?? 0) < 2) continue;
       final artist = (t.albumArtist ?? t.artist ?? '').trim();
-      map.putIfAbsent('${title.toLowerCase()}|${artist.toLowerCase()}', () => _Album(title, artist)).tracks.add(t);
+      map.putIfAbsent(key, () => _Album(t.album!.trim(), artist)).tracks.add(t);
     }
     final out = map.entries.toList()..sort((a, b) => a.value.title.toLowerCase().compareTo(b.value.title.toLowerCase()));
-    return [for (final e in out) e.value..tracks.sort((a, b) => (a.title ?? a.fileName).toLowerCase().compareTo((b.title ?? b.fileName).toLowerCase()))];
+    return [for (final e in out) e.value..tracks.sort(_byTrackNumber)];
+  }
+
+  /// Disc, then track number (songs without one go last, by title).
+  static int _byTrackNumber(TrackInfo a, TrackInfo b) {
+    int n(int v) => v == 0 ? 1 << 30 : v;
+    final d = n(a.discNo).compareTo(n(b.discNo));
+    if (d != 0) return d;
+    final t = n(a.trackNo).compareTo(n(b.trackNo));
+    if (t != 0) return t;
+    return (a.title ?? a.fileName).toLowerCase().compareTo((b.title ?? b.fileName).toLowerCase());
   }
 
   String _albumKey(_Album a) => '${a.title.toLowerCase()}|${a.artist.toLowerCase()}';
@@ -62,31 +97,33 @@ class _LibraryPaneState extends State<LibraryPane> {
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1100),
-            child: Column(children: [
-              _header(context),
-              if (app.scanning) const LinearProgressIndicator(),
-              Expanded(
-                child: app.tracks.isEmpty
-                    ? _empty(context)
-                    : AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        child: KeyedSubtree(key: ValueKey('${app.libView}|$_album|$_folder'), child: _body(context, list)),
+            child: Column(
+              children: [
+                _header(context),
+                if (app.scanning) const LinearProgressIndicator(),
+                Expanded(
+                  child: app.tracks.isEmpty
+                      ? _empty(context)
+                      : AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: KeyedSubtree(key: ValueKey('${app.libView}|$_album|$_folder'), child: _body(context, list)),
+                        ),
+                ),
+                if (app.scanErrors.isNotEmpty)
+                  TextButton.icon(
+                    icon: const Icon(Symbols.warning_rounded),
+                    label: Text('${app.scanErrors.length} files could not be read'),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Unreadable files'),
+                        content: SizedBox(width: 480, child: ListView(shrinkWrap: true, children: [for (final e in app.scanErrors) Text(e)])),
+                        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
                       ),
-              ),
-              if (app.scanErrors.isNotEmpty)
-                TextButton.icon(
-                  icon: const Icon(Symbols.warning_rounded),
-                  label: Text('${app.scanErrors.length} files could not be read'),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Unreadable files'),
-                      content: SizedBox(width: 480, child: ListView(shrinkWrap: true, children: [for (final e in app.scanErrors) Text(e)])),
-                      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
                     ),
                   ),
-                ),
-            ]),
+              ],
+            ),
           ),
         );
       },
@@ -94,50 +131,61 @@ class _LibraryPaneState extends State<LibraryPane> {
   }
 
   Widget _header(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(children: [
-          Row(children: [
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: Column(
+      children: [
+        Row(
+          children: [
             Expanded(
               child: TextField(
                 onChanged: app.setQuery,
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: 'Search ${app.tracks.length} songs', border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none)),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Symbols.search_rounded),
+                  hintText: 'Search ${app.tracks.length} songs',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                ),
               ),
             ),
             const SizedBox(width: 12),
             ExButton(label: 'Folder', icon: Symbols.folder_open_rounded, onPressed: app.addFolder),
             const SizedBox(width: 8),
             ExButton(label: 'Files', icon: Symbols.audio_file_rounded, onPressed: app.addFiles, tonal: false),
-          ]),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ExButtonGroup<String>(
-              items: const [('songs', 'All songs'), ('albums', 'Albums'), ('folders', 'Folders')],
-              value: app.libView,
-              onChanged: (v) {
-                setState(() {
-                  _album = null;
-                  _folder = null;
-                });
-                app.setLibView(v);
-              },
-              compact: false,
-            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ExButtonGroup<String>(
+            items: const [('songs', 'All songs'), ('albums', 'Albums'), ('singles', 'Singles'), ('folders', 'Folders')],
+            value: app.libView,
+            onChanged: (v) {
+              setState(() {
+                _album = null;
+                _folder = null;
+              });
+              app.setLibView(v);
+            },
+            compact: false,
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 
   Widget _empty(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Symbols.library_music_rounded, size: 56, color: cs.onSurfaceVariant),
-        const SizedBox(height: 12),
-        Text('Drop songs or folders here', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 4),
-        Text('MP3 · FLAC · M4A/AAC · OGG · Opus', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: cs.onSurfaceVariant)),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Symbols.library_music_rounded, size: 56, color: cs.onSurfaceVariant),
+          const SizedBox(height: 12),
+          Text('Drop songs or folders here', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 4),
+          Text('MP3 · FLAC · M4A/AAC · OGG · Opus', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: cs.onSurfaceVariant)),
+        ],
+      ),
     );
   }
 
@@ -145,6 +193,8 @@ class _LibraryPaneState extends State<LibraryPane> {
     switch (app.libView) {
       case 'albums':
         return _albumsView(context, list);
+      case 'singles':
+        return _singlesView(context, list);
       case 'folders':
         return _foldersView(context, list);
       default:
@@ -168,13 +218,29 @@ class _LibraryPaneState extends State<LibraryPane> {
             decoration: BoxDecoration(color: sel ? cs.primaryContainer : cs.surfaceContainer, borderRadius: BorderRadius.circular(20)),
             child: ListTile(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              leading: SizedBox(width: 52, height: 52, child: CoverImage(app: app, path: t.path)),
-              title: Text(t.title ?? t.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+              leading: SizedBox(
+                width: 52,
+                height: 52,
+                child: CoverImage(app: app, path: t.path),
+              ),
+              title: Text(
+                t.title ?? t.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               subtitle: Text([t.artist, t.album].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (t.embeddedLyrics != null) const Tooltip(message: 'Embedded lyrics', child: Icon(Symbols.lyrics_rounded, size: 20)),
-                if (t.hasLrcSidecar) const Padding(padding: EdgeInsets.only(left: 8), child: Tooltip(message: '.lrc file', child: Icon(Symbols.description_rounded, size: 20))),
-              ]),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (t.embeddedLyrics != null) const Tooltip(message: 'Embedded lyrics', child: Icon(Symbols.lyrics_rounded, size: 20)),
+                  if (t.hasLrcSidecar)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 8),
+                      child: Tooltip(message: '.lrc file', child: Icon(Symbols.description_rounded, size: 20)),
+                    ),
+                ],
+              ),
               onTap: () => _open(t),
             ),
           ),
@@ -198,7 +264,7 @@ class _LibraryPaneState extends State<LibraryPane> {
         final a = albums[i];
         return _Tile(
           title: a.title,
-          subtitle: [if (a.artist.isNotEmpty) a.artist, '${a.tracks.length} ${a.tracks.length == 1 ? 'song' : 'songs'}'].join(' · '),
+          subtitle: [if (a.artist.isNotEmpty) a.artist, '${a.tracks.length} songs'].join(' · '),
           onTap: () => setState(() => _album = _albumKey(a)),
           visual: CoverImage(app: app, path: a.tracks.first.path, radius: 22, iconSize: 48),
         );
@@ -206,26 +272,55 @@ class _LibraryPaneState extends State<LibraryPane> {
     );
   }
 
+  Widget _singlesView(BuildContext context, List<TrackInfo> list) {
+    final singles = _singles(list);
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisSpacing: 16, crossAxisSpacing: 16, childAspectRatio: 0.8),
+      itemCount: singles.length,
+      itemBuilder: (context, i) {
+        final t = singles[i];
+        return _Tile(
+          title: t.title ?? t.fileName,
+          subtitle: [if ((t.artist ?? '').isNotEmpty) t.artist!, 'Single'].join(' · '),
+          onTap: () => _open(t),
+          visual: CoverImage(app: app, path: t.path, radius: 22, iconSize: 48),
+        );
+      },
+    );
+  }
+
   Widget _albumDetail(BuildContext context, _Album a) {
     final tt = Theme.of(context).textTheme;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-        child: Row(children: [
-          IconButton.filledTonal(onPressed: () => setState(() => _album = null), icon: const Icon(Symbols.arrow_back_rounded)),
-          const SizedBox(width: 14),
-          SizedBox(width: 84, height: 84, child: CoverImage(app: app, path: a.tracks.first.path, radius: 18, iconSize: 36)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.headlineMedium),
-              Text([if (a.artist.isNotEmpty) a.artist, '${a.tracks.length} songs'].join(' · '), style: tt.bodyMedium),
-            ]),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Row(
+            children: [
+              IconButton.filledTonal(onPressed: () => setState(() => _album = null), icon: const Icon(Symbols.arrow_back_rounded)),
+              const SizedBox(width: 14),
+              SizedBox(
+                width: 84,
+                height: 84,
+                child: CoverImage(app: app, path: a.tracks.first.path, radius: 18, iconSize: 36),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.headlineMedium),
+                    Text([if (a.artist.isNotEmpty) a.artist, '${a.tracks.length} songs'].join(' · '), style: tt.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ]),
-      ),
-      Expanded(child: _songList(context, a.tracks)),
-    ]);
+        ),
+        Expanded(child: _songList(context, a.tracks)),
+      ],
+    );
   }
 
   // ---------------------------------------------------------------- folders
@@ -235,7 +330,10 @@ class _LibraryPaneState extends State<LibraryPane> {
       final n = _norm(r).replaceAll(RegExp(r'/+$'), '');
       if (app.tracks.any((t) => _under(_norm(t.path), n)) && !dirRoots.any((d) => d.toLowerCase() == n.toLowerCase())) dirRoots.add(n);
     }
-    final loose = [for (final t in list) if (!dirRoots.any((r) => _under(_norm(t.path), r))) t];
+    final loose = [
+      for (final t in list)
+        if (!dirRoots.any((r) => _under(_norm(t.path), r))) t,
+    ];
     final folders = <(String key, String name, int count)>[];
     final files = <TrackInfo>[];
     final cur = _folder;
@@ -267,42 +365,50 @@ class _LibraryPaneState extends State<LibraryPane> {
       }
     }
     files.sort((a, b) => (a.title ?? a.fileName).toLowerCase().compareTo((b.title ?? b.fileName).toLowerCase()));
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (cur != null) _breadcrumb(context, dirRoots, cur),
-      Expanded(
-        child: GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 190, mainAxisSpacing: 16, crossAxisSpacing: 16, childAspectRatio: 0.85),
-          itemCount: folders.length + files.length,
-          itemBuilder: (context, i) {
-            if (i < folders.length) {
-              final f = folders[i];
-              final cs = Theme.of(context).colorScheme;
-              return _Tile(
-                title: f.$2,
-                subtitle: '${f.$3} ${f.$3 == 1 ? 'song' : 'songs'}',
-                onTap: () => setState(() => _folder = f.$1),
-                visual: Container(
-                  decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(22)),
-                  child: Icon(Symbols.folder_rounded, size: 84, color: cs.onSecondaryContainer),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (cur != null) _breadcrumb(context, dirRoots, cur),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: 0.85,
+            ),
+            itemCount: folders.length + files.length,
+            itemBuilder: (context, i) {
+              if (i < folders.length) {
+                final f = folders[i];
+                final cs = Theme.of(context).colorScheme;
+                return _Tile(
+                  title: f.$2,
+                  subtitle: '${f.$3} ${f.$3 == 1 ? 'song' : 'songs'}',
+                  onTap: () => setState(() => _folder = f.$1),
+                  visual: Container(
+                    decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(22)),
+                    child: Icon(Symbols.folder_rounded, size: 84, color: cs.onSecondaryContainer),
+                  ),
+                );
+              }
+              final t = files[i - folders.length];
+              return GestureDetector(
+                onSecondaryTapUp: (d) => _menu(d, t),
+                child: _Tile(
+                  title: t.title ?? t.fileName,
+                  subtitle: t.artist ?? '',
+                  selected: app.current?.path == t.path,
+                  onTap: () => _open(t),
+                  visual: CoverImage(app: app, path: t.path, radius: 22, iconSize: 48),
                 ),
               );
-            }
-            final t = files[i - folders.length];
-            return GestureDetector(
-              onSecondaryTapUp: (d) => _menu(d, t),
-              child: _Tile(
-                title: t.title ?? t.fileName,
-                subtitle: t.artist ?? '',
-                selected: app.current?.path == t.path,
-                onTap: () => _open(t),
-                visual: CoverImage(app: app, path: t.path, radius: 22, iconSize: 48),
-              ),
-            );
-          },
+            },
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 
   Widget _breadcrumb(BuildContext context, List<String> roots, String cur) {
@@ -310,7 +416,9 @@ class _LibraryPaneState extends State<LibraryPane> {
     if (cur == _virtualFiles) {
       crumbs.add(('Individual files', _virtualFiles));
     } else {
-      final root = roots.where((r) => cur.toLowerCase() == r.toLowerCase() || _under(cur, r)).fold<String?>(null, (a, b) => a == null || b.length > a.length ? b : a);
+      final root = roots
+          .where((r) => cur.toLowerCase() == r.toLowerCase() || _under(cur, r))
+          .fold<String?>(null, (a, b) => a == null || b.length > a.length ? b : a);
       if (root != null) {
         crumbs.add((_nameOf(root), root));
         var path = root;
@@ -323,21 +431,25 @@ class _LibraryPaneState extends State<LibraryPane> {
     String? parent() => crumbs.length >= 2 ? crumbs[crumbs.length - 2].$2 : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      child: Row(children: [
-        IconButton.filledTonal(tooltip: 'Up', onPressed: () => setState(() => _folder = parent()), icon: const Icon(Symbols.arrow_upward_rounded)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (var i = 0; i < crumbs.length; i++) ...[
-                if (i > 0) const Icon(Symbols.chevron_right_rounded, size: 18),
-                TextButton(onPressed: i == crumbs.length - 1 ? null : () => setState(() => _folder = crumbs[i].$2), child: Text(crumbs[i].$1)),
-              ],
-            ]),
+      child: Row(
+        children: [
+          IconButton.filledTonal(tooltip: 'Up', onPressed: () => setState(() => _folder = parent()), icon: const Icon(Symbols.arrow_upward_rounded)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < crumbs.length; i++) ...[
+                    if (i > 0) const Icon(Symbols.chevron_right_rounded, size: 18),
+                    TextButton(onPressed: i == crumbs.length - 1 ? null : () => setState(() => _folder = crumbs[i].$2), child: Text(crumbs[i].$1)),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -370,20 +482,37 @@ class _TileState extends State<_Tile> {
           scale: _hover ? 1.03 : 1,
           duration: const Duration(milliseconds: 260),
           curve: Ex.spring,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: widget.selected ? Border.all(color: cs.primary, width: 3) : null),
-                  child: widget.visual,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      border: widget.selected ? Border.all(color: cs.primary, width: 3) : null,
+                    ),
+                    child: widget.visual,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-            if (widget.subtitle.isNotEmpty) Text(widget.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-          ]),
+              const SizedBox(height: 8),
+              Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (widget.subtitle.isNotEmpty)
+                Text(
+                  widget.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+            ],
+          ),
         ),
       ),
     );

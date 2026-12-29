@@ -49,6 +49,10 @@ class TrackInfo {
   final int bitDepth;
   final int bitrateKbps;
 
+  /// Track / disc number inside the album (0 when unknown).
+  final int trackNo;
+  final int discNo;
+
   const TrackInfo({
     required this.path,
     required this.fileName,
@@ -63,6 +67,8 @@ class TrackInfo {
     required this.sampleRate,
     required this.bitDepth,
     required this.bitrateKbps,
+    required this.trackNo,
+    required this.discNo,
   });
 
   @override
@@ -79,7 +85,9 @@ class TrackInfo {
       format.hashCode ^
       sampleRate.hashCode ^
       bitDepth.hashCode ^
-      bitrateKbps.hashCode;
+      bitrateKbps.hashCode ^
+      trackNo.hashCode ^
+      discNo.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -98,5 +106,7 @@ class TrackInfo {
           format == other.format &&
           sampleRate == other.sampleRate &&
           bitDepth == other.bitDepth &&
-          bitrateKbps == other.bitrateKbps;
+          bitrateKbps == other.bitrateKbps &&
+          trackNo == other.trackNo &&
+          discNo == other.discNo;
 }
